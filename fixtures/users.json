@@ -1,0 +1,9 @@
+[
+  { "email": "root@example.com", "name": "Raquel Torres", "role": "global_admin" },
+  { "email": "lucia@acme.example.com", "name": "Lucía Martín", "role": "org_admin", "organization": "acme" },
+  { "email": "marcos@acme.example.com", "name": "Marcos Vidal", "role": "agent", "organization": "acme" },
+  { "email": "elena@acme.example.com", "name": "Elena Ruiz", "role": "client", "organization": "acme" },
+  { "email": "pablo@globex.example.com", "name": "Pablo Serrano", "role": "org_admin", "organization": "globex" },
+  { "email": "nuria@globex.example.com", "name": "Nuria Campos", "role": "agent", "organization": "globex" },
+  { "email": "diego@globex.example.com", "name": "Diego Herrero", "role": "client", "organization": "globex" }
+]

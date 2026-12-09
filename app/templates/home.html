@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Inicio{% endblock %}
+{% block content %}
+<h1>Hola, {{ user.name }}</h1>
+<dl>
+  <dt>Correo</dt><dd>{{ user.email }}</dd>
+  <dt>Rol</dt><dd>{{ {"global_admin": "Administrador global", "org_admin": "Administrador de organización", "agent": "Agente de soporte", "client": "Cliente"}[user.role] }}</dd>
+</dl>
+<form method="post" action="/app/logout">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <button type="submit">Cerrar sesión</button>
+</form>
+{% endblock %}
