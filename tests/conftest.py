@@ -88,3 +88,40 @@ def confirm(client, code, email=EMAIL, new_password=NEW_PASSWORD):
         "/api/v1/auth/password-recovery/confirm",
         json={"email": email, "code": code, "new_password": new_password},
     )
+
+
+# Identifiers produced by loading fixtures/ into an empty database.
+ACME, GLOBEX = 1, 2
+ROOT_ID, LUCIA_ID, MARCOS_ID, ELENA_ID, PABLO_ID, NURIA_ID, DIEGO_ID = range(1, 8)
+ROOT = "root@example.com"
+ACME_ADMIN = "lucia@acme.example.com"
+ACME_AGENT = "marcos@acme.example.com"
+ACME_CLIENT = "elena@acme.example.com"
+GLOBEX_ADMIN = "pablo@globex.example.com"
+GLOBEX_CLIENT = "diego@globex.example.com"
+INVITEE = "nueva@example.com"
+
+
+def headers_for(client, email, password=SEED_PASSWORD) -> dict[str, str]:
+    response = login(client, email=email, password=password)
+    assert response.status_code == 200, response.text
+    return bearer(response.json()["access_token"])
+
+
+def invite(client, headers, email=INVITEE, role="agent", organization=ACME):
+    return client.post(
+        f"/api/v1/organizations/{organization}/invitations",
+        headers=headers,
+        json={"email": email, "role": role},
+    )
+
+
+def invitation_token(mailbox, email=INVITEE) -> str:
+    return mailbox.messages_to(email)[-1].link.split("#token=")[1]
+
+
+def accept(client, token, name="Nora Gil", password=PASSWORD, **extra):
+    return client.post(
+        "/api/v1/invitations/accept",
+        json={"token": token, "name": name, "password": password, **extra},
+    )

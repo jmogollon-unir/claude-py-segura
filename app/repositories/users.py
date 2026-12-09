@@ -11,6 +11,26 @@ class UserRepository:
     def get_by_id(self, user_id: int) -> User | None:
         return self._session.get(User, user_id)
 
+    def get_fresh(self, user_id: int) -> User | None:
+        """Reloads the user and their organization, ignoring what the session cached."""
+        return self._session.scalar(
+            select(User).where(User.id == user_id).execution_options(populate_existing=True)
+        )
+
+    def get_in_organization(self, user_id: int, organization_id: int) -> User | None:
+        return self._session.scalar(
+            select(User).where(User.id == user_id, User.organization_id == organization_id)
+        )
+
+    def list_by_organization(self, organization_id: int) -> list[User]:
+        return list(
+            self._session.scalars(
+                select(User)
+                .where(User.organization_id == organization_id)
+                .order_by(User.name, User.id)
+            )
+        )
+
     def get_by_email(self, email: str) -> User | None:
         return self._session.scalar(select(User).where(User.email == email))
 
@@ -26,3 +46,21 @@ class OrganizationRepository:
     def add(self, organization: Organization) -> None:
         self._session.add(organization)
         self._session.flush()
+
+    def get(self, organization_id: int) -> Organization | None:
+        return self._session.get(Organization, organization_id)
+
+    def get_by_slug(self, slug: str) -> Organization | None:
+        return self._session.scalar(select(Organization).where(Organization.slug == slug))
+
+    def list_all(self) -> list[Organization]:
+        return list(
+            self._session.scalars(select(Organization).order_by(Organization.name))
+        )
+
+    def user_ids(self, organization_id: int) -> list[int]:
+        return list(
+            self._session.scalars(
+                select(User.id).where(User.organization_id == organization_id)
+            )
+        )

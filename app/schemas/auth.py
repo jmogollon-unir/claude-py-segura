@@ -52,6 +52,12 @@ class RecoveryConfirmRequest(RequestModel):
     new_password: Password
 
 
+class ProfileUpdate(RequestModel):
+    """Whitelist of editable profile attributes; anything else is rejected."""
+
+    name: Name
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

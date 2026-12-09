@@ -1,10 +1,11 @@
 from fastapi import APIRouter, BackgroundTasks, Request, Response, status
 
 from app.models import TokenKind
-from app.routers.deps import ApiAuth, AuthServiceDep, ClientIp
+from app.routers.deps import ApiAuth, AuthServiceDep, ClientIp, UserServiceDep
 from app.schemas.auth import (
     LoginRequest,
     MessageResponse,
+    ProfileUpdate,
     RecoveryConfirmRequest,
     RecoveryRequest,
     RegisterRequest,
@@ -52,6 +53,11 @@ def logout(auth: ApiAuth, service: AuthServiceDep):
 @router.get("/me", response_model=UserResponse)
 def me(auth: ApiAuth):
     return auth.user
+
+
+@router.patch("/me", response_model=UserResponse)
+def update_me(payload: ProfileUpdate, auth: ApiAuth, service: UserServiceDep):
+    return service.update_profile(auth.user.id, payload.model_dump())
 
 
 @router.post(

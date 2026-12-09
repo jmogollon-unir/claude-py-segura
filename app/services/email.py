@@ -9,6 +9,7 @@ class EmailMessage:
     subject: str
     body: str = field(repr=False)
     code: str | None = field(default=None, repr=False)
+    link: str | None = field(default=None, repr=False)
 
 
 class EmailSender(Protocol):

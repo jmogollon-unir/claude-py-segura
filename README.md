@@ -7,6 +7,7 @@ Plataforma de gestión de incidencias de soporte técnico para varias organizaci
 | Módulo | Estado |
 |---|---|
 | 1. Autenticación y sesiones | Implementado |
+| 2. Organizaciones, usuarios y roles | Implementado |
 
 ## Puesta en marcha
 
@@ -72,6 +73,9 @@ puede iniciar sesión con ellas.
 | `RECOVERY_MAX_REQUESTS` | 3 | Códigos solicitados por correo. |
 | `RECOVERY_MAX_REQUESTS_PER_IP` | 20 | Códigos solicitados por IP. |
 | `REGISTRATION_MAX_PER_IP` | 10 | Registros por IP. |
+| `PUBLIC_BASE_URL` | `https://localhost:8000` | Dirección pública con la que se construyen los enlaces de invitación. |
+| `INVITATION_TTL_HOURS` | 72 | Caducidad de la invitación. |
+| `INVITATIONS_MAX_PER_USER` | 30 | Invitaciones enviadas por persona en cada ventana. |
 
 ## API de autenticación (`/api/v1/auth`)
 
@@ -87,10 +91,76 @@ puede iniciar sesión con ellas.
 Errores: 400 código no válido, 401 sin autenticar o credenciales incorrectas, 422 datos no
 válidos o contraseña débil, 429 demasiados intentos (con `Retry-After`).
 
+| `PATCH /me` | `name` (Bearer) | 200, usuario |
+
+## API de organizaciones y usuarios (`/api/v1`)
+
+`{org}` es el identificador de la organización y `{id}` el del usuario.
+
+| Método y ruta | Cuerpo | Quién | Respuesta |
+|---|---|---|---|
+| `POST /organizations` | `slug`, `name` | Admin. global | 201 |
+| `GET /organizations` | — | Admin. global | 200, lista |
+| `GET /organizations/{org}` | — | Admin. global | 200 |
+| `POST /organizations/{org}/deactivate` | — | Admin. global | 200 |
+| `GET /organizations/{org}/users` | — | Admin. | 200, lista |
+| `POST /organizations/{org}/invitations` | `email`, `role` | Admin. | 201 |
+| `POST /invitations/accept` | `token`, `name`, `password` | Quien tenga el enlace | 201, usuario |
+| `PATCH /organizations/{org}/users/{id}/role` | `role` | Admin. | 200 |
+| `POST /organizations/{org}/users/{id}/deactivate` | — | Admin. | 200 |
+| `POST /organizations/{org}/users/{id}/reactivate` | — | Admin. | 200 |
+
+«Admin.» es el administrador global o el administrador de esa organización.
+
+## Roles y permisos
+
+| Rol | Alcance |
+|---|---|
+| `global_admin` | Todas las organizaciones y sus usuarios. Solo se crea desde los datos de prueba: ninguna ruta lo concede. |
+| `org_admin` | Usuarios de su organización. |
+| `agent` | Su propio perfil (la gestión de incidencias llega en módulos posteriores). |
+| `client` | Su propio perfil. Es el rol de quien se registra por su cuenta, sin organización. |
+
+Reglas que se aplican en los servicios, tanto para la API como para el panel:
+
+1. **Primero la organización:** si no es la propia (y no se es admin. global), la respuesta es
+   404, igual que si no existiera.
+2. **Después el rol:** dentro de la propia organización, un rol insuficiente recibe 403.
+3. El rol se vuelve a leer en la misma transacción que ejecuta la operación.
+4. Nadie puede cambiar su propio rol ni desactivarse, así que un administrador no deja su
+   organización sin ninguno.
+5. Los cuerpos admiten solo los campos de la tabla; cualquier otro se rechaza con 422.
+
+## Invitaciones
+
+- Cada persona pertenece como máximo a una organización.
+- El enlace es de un solo uso, caduca y solo se guarda su hash. Invitar de nuevo anula el
+  anterior. El código viaja en el fragmento (`#token=…`), que el navegador no envía al servidor.
+- Si el correo ya tenía una cuenta sin organización, al aceptar se sustituyen nombre y
+  contraseña y se cierran sus sesiones: quien la hubiera registrado antes no conserva acceso.
+- Si el correo pertenece a otra organización, quien invita recibe la misma respuesta y el
+  titular un aviso sin enlace.
+- Al desactivar o degradar a un administrador se anulan las invitaciones que tenía pendientes.
+
+## Desactivación
+
+- Un usuario desactivado pierde sus sesiones y no puede iniciar sesión ni recuperar la
+  contraseña. Al reactivarlo debe iniciar sesión de nuevo.
+- Desactivar una organización bloquea a todos sus miembros y anula sus invitaciones. No hay
+  ninguna ruta para reactivarla.
+
 ## Panel web
 
-`/app/register`, `/app/login`, `/app/recover`, `/app/recover/confirm` y `/app` (inicio con
-cierre de sesión).
+| Ruta | Contenido |
+|---|---|
+| `/app/register`, `/app/login` | Registro e inicio de sesión |
+| `/app/recover`, `/app/recover/confirm` | Recuperación de contraseña |
+| `/app` | Inicio y cierre de sesión |
+| `/app/users` | Lleva a la lista propia; el admin. global elige organización |
+| `/app/organizations/{org}/users` | Lista de usuarios y formulario de invitación |
+| `/app/invitations/accept` | Aceptar una invitación |
+
+El cambio de rol, la desactivación y la gestión de organizaciones se hacen por la API.
 
 ## Arquitectura
 
@@ -118,6 +188,7 @@ cada método de servicio cierra su transacción antes de devolver el control o c
 - **Recuperación:** código de 8 caracteres, guardado como HMAC-SHA256, de un solo uso, comparado
   en tiempo constante. Pedir otro anula el anterior. Cambiar la contraseña cierra las sesiones.
 - **Enumeración:** inicio de sesión, registro y recuperación responden igual exista o no la cuenta.
+- **Invitaciones:** la aceptación comparte el límite por IP del inicio de sesión.
 - **Panel:** cookies `__Host-`, `HttpOnly`, `Secure` y `SameSite`; token CSRF en cada formulario;
   CSP y protección contra marcos.
 - **Registros:** las respuestas de validación no devuelven los valores recibidos.
@@ -128,7 +199,7 @@ cada método de servicio cierra su transacción antes de devolver el control o c
   contraseña puede deducir que la cuenta ya existía.
 - El límite por correo permite a un atacante con varias IP bloquear el inicio de sesión de una
   cuenta durante la ventana. La recuperación de contraseña levanta el bloqueo.
-- El envío de correo es en memoria y no hay ninguna ruta para leerlo: el código solo se puede
-  consultar desde las pruebas. Para usarlo de verdad hay que implementar `EmailSender`.
+- El envío de correo es en memoria y no hay ninguna ruta para leerlo: los códigos y enlaces solo
+  se pueden consultar desde las pruebas. Para usarlos de verdad hay que implementar `EmailSender`.
 - Detrás de un proxy inverso hay que arrancar uvicorn con `--proxy-headers` y
   `--forwarded-allow-ips`, o todos los clientes compartirán IP. El proxy debe añadir HSTS.

@@ -17,6 +17,24 @@ class InvalidRecoveryCode(ServiceError):
     message = "El código no es válido o ha caducado."
 
 
+class NotFound(ServiceError):
+    message = "No encontrado."
+
+
+class Forbidden(ServiceError):
+    message = "No tienes permiso para realizar esta operación."
+
+
+class Conflict(ServiceError):
+    def __init__(self, message: str) -> None:
+        super().__init__()
+        self.message = message
+
+
+class InvalidInvitation(ServiceError):
+    message = "La invitación no es válida o ha caducado."
+
+
 class TooManyAttempts(ServiceError):
     message = "Demasiados intentos. Vuelve a intentarlo más tarde."
 

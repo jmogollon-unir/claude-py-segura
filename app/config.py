@@ -29,6 +29,10 @@ class Settings(BaseModel):
     recovery_max_requests_per_ip: int = Field(default=20, ge=1)
     registration_max_per_ip: int = Field(default=10, ge=1)
 
+    public_base_url: str = Field(default="https://localhost:8000", pattern=r"^https?://[^\s?#]+$")
+    invitation_ttl_hours: int = Field(default=72, ge=1, le=168)
+    invitations_max_per_user: int = Field(default=30, ge=1)
+
     @field_validator("secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:

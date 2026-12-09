@@ -7,7 +7,7 @@
   <link rel="stylesheet" href="/app/static/app.css">
 </head>
 <body>
-  <main>
+  <main class="{% block main_class %}{% endblock %}">
     <p class="brand">TicketFlow</p>
     {% if notice %}<p class="notice" role="status">{{ notice }}</p>{% endif %}
     {% if errors %}

@@ -2,9 +2,10 @@ from datetime import datetime
 from enum import StrEnum
 
 from sqlalchemy import Enum, ForeignKey, String
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base
+from app.models.organization import Organization
 
 
 class Role(StrEnum):
@@ -25,3 +26,10 @@ class User(Base):
     organization_id: Mapped[int | None] = mapped_column(ForeignKey("organizations.id"))
     is_active: Mapped[bool] = mapped_column(default=True)
     created_at: Mapped[datetime]
+
+    organization: Mapped[Organization | None] = relationship(lazy="joined")
+
+    @property
+    def can_sign_in(self) -> bool:
+        """Neither the account nor its organization has been deactivated."""
+        return self.is_active and (self.organization is None or self.organization.is_active)

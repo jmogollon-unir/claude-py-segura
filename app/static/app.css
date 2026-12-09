@@ -8,5 +8,10 @@ button { margin-top: .5rem; cursor: pointer; background: #1d4ed8; border-color: 
 .help { margin: 0; font-size: .875rem; opacity: .8; }
 .notice, .errors { border-left: .25rem solid #15803d; padding: .5rem .75rem; list-style: none; }
 .errors { border-color: #b91c1c; }
+main.wide { max-width: 44rem; }
+select { font: inherit; padding: .55rem .65rem; border-radius: .375rem; border: 1px solid GrayText; }
+.table { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid GrayText; }
 dt { font-weight: 600; }
 dd { margin: 0 0 .5rem; }

@@ -1,13 +1,16 @@
 from collections.abc import Iterator
 from typing import Annotated
 
-from fastapi import Depends, Request
+from fastapi import Depends, Path, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.models import TokenKind
 from app.services.auth import AuthContext, AuthService
 from app.services.errors import NotAuthenticated
+from app.services.invitations import InvitationService
+from app.services.organizations import OrganizationService
+from app.services.users import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -24,12 +27,38 @@ def get_auth_service(
     return AuthService(session, state.settings, state.passwords, state.limiter, state.clock)
 
 
+def get_organization_service(
+    request: Request, session: Annotated[Session, Depends(get_session)]
+) -> OrganizationService:
+    return OrganizationService(session, request.app.state.clock)
+
+
+def get_user_service(
+    request: Request, session: Annotated[Session, Depends(get_session)]
+) -> UserService:
+    return UserService(session, request.app.state.clock)
+
+
+def get_invitation_service(
+    request: Request, session: Annotated[Session, Depends(get_session)]
+) -> InvitationService:
+    state = request.app.state
+    return InvitationService(
+        session, state.settings, state.passwords, state.limiter, state.clock
+    )
+
+
 def get_client_ip(request: Request) -> str:
     """Peer address. X-Forwarded-For is not trusted here; see the README for proxies."""
     return request.client.host if request.client else "unknown"
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+OrganizationServiceDep = Annotated[OrganizationService, Depends(get_organization_service)]
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+InvitationServiceDep = Annotated[InvitationService, Depends(get_invitation_service)]
+# Bounded to SQLite's integer range, so absurd ids are rejected instead of overflowing.
+ObjectId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 ClientIp = Annotated[str, Depends(get_client_ip)]
 
 

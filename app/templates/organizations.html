@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}Organizaciones{% endblock %}
+{% block content %}
+<p><a href="/app">Inicio</a></p>
+<h1>Organizaciones</h1>
+<ul>
+  {% for organization in organizations %}
+  <li><a href="/app/organizations/{{ organization.id }}/users">{{ organization.name }}</a>{% if not organization.is_active %} (desactivada){% endif %}</li>
+  {% endfor %}
+</ul>
+{% endblock %}

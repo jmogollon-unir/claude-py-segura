@@ -113,13 +113,13 @@ class AuthService:
         )
 
         user = self._users.get_by_email(email)
-        stored_hash = user.password_hash if user and user.is_active else None
+        stored_hash = user.password_hash if user and user.can_sign_in else None
         self._session.commit()
         if not self._passwords.verify(stored_hash, password):
             raise InvalidCredentials
 
-        self._session.refresh(user)
-        if user.password_hash != stored_hash or not user.is_active:
+        user = self._users.get_fresh(user.id)
+        if user.password_hash != stored_hash or not user.can_sign_in:
             self._session.rollback()
             raise InvalidCredentials
 
@@ -149,7 +149,7 @@ class AuthService:
         if record and record.revoked_at is None and record.expires_at > self._clock():
             user = self._users.get_by_id(record.user_id)
         self._session.commit()
-        if user is None or not user.is_active:
+        if user is None or not user.can_sign_in:
             raise NotAuthenticated
         return AuthContext(user=user, token_id=record.id)
 
@@ -169,7 +169,7 @@ class AuthService:
         user = self._users.get_by_email(email)
         user_id = user.id if user else 0
         code_hash = tokens.hash_recovery_code(self._secret_key, user_id, code)
-        if user is None or not user.is_active:
+        if user is None or not user.can_sign_in:
             self._session.commit()
             return None
 
@@ -213,7 +213,7 @@ class AuthService:
 
         if (
             record is None
-            or not user.is_active
+            or not user.can_sign_in
             or record.expires_at <= now
             or record.failed_attempts >= max_attempts
             or not matches

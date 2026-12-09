@@ -12,15 +12,21 @@ from app.config import Settings
 from app.database import create_db_engine, create_session_factory
 from app.models import Base
 from app.routers.api import auth as api_auth
+from app.routers.api import organizations as api_organizations
 from app.routers.web import auth as web_auth
+from app.routers.web import users as web_users
 from app.security.passwords import PasswordService
 from app.security.rate_limit import RateLimiter
 from app.seed import load_fixtures
 from app.services.email import EmailSender, InMemoryEmailSender
 from app.services.errors import (
+    Conflict,
+    Forbidden,
     InvalidCredentials,
+    InvalidInvitation,
     InvalidRecoveryCode,
     NotAuthenticated,
+    NotFound,
     ServiceError,
     TooManyAttempts,
     WeakPassword,
@@ -31,6 +37,10 @@ API_ERROR_STATUS = {
     InvalidCredentials: status.HTTP_401_UNAUTHORIZED,
     NotAuthenticated: status.HTTP_401_UNAUTHORIZED,
     InvalidRecoveryCode: status.HTTP_400_BAD_REQUEST,
+    InvalidInvitation: status.HTTP_400_BAD_REQUEST,
+    Forbidden: status.HTTP_403_FORBIDDEN,
+    NotFound: status.HTTP_404_NOT_FOUND,
+    Conflict: status.HTTP_409_CONFLICT,
     TooManyAttempts: status.HTTP_429_TOO_MANY_REQUESTS,
     WeakPassword: status.HTTP_422_UNPROCESSABLE_CONTENT,
 }
@@ -108,5 +118,7 @@ def create_app(
 
     app.mount("/app/static", StaticFiles(directory=STATIC_DIR), name="static")
     app.include_router(api_auth.router)
+    app.include_router(api_organizations.router)
     app.include_router(web_auth.router)
+    app.include_router(web_users.router)
     return app
