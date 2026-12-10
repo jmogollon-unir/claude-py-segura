@@ -1,6 +1,9 @@
+import logging
 import threading
 from dataclasses import dataclass, field
 from typing import Protocol
+
+from app.logs import log_event
 
 
 @dataclass(frozen=True)
@@ -14,6 +17,21 @@ class EmailMessage:
 
 class EmailSender(Protocol):
     def send(self, message: EmailMessage) -> None: ...
+
+
+class SafeEmailSender:
+    """A failed delivery is logged and never breaks the operation that caused it."""
+
+    def __init__(self, inner: EmailSender) -> None:
+        self._inner = inner
+
+    def send(self, message: EmailMessage) -> None:
+        try:
+            self._inner.send(message)
+        except Exception as error:
+            log_event("email_failed", logging.ERROR, recipient=message.to, error=error)
+        else:
+            log_event("email_sent", recipient=message.to)
 
 
 class InMemoryEmailSender:

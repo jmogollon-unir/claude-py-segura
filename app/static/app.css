@@ -13,6 +13,7 @@ textarea { font: inherit; padding: .55rem .65rem; border-radius: .375rem; border
 .filters { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); align-items: end; }
 .filters label { display: grid; gap: .2rem; }
 .filters input, .filters select { box-sizing: border-box; width: 100%; min-width: 0; }
+.changes { font-size: .8125rem; overflow-wrap: anywhere; max-width: 28rem; }
 nav { display: flex; gap: 1rem; margin-top: .75rem; }
 select { font: inherit; padding: .55rem .65rem; border-radius: .375rem; border: 1px solid GrayText; }
 .table { overflow-x: auto; }

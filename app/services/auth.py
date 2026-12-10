@@ -7,13 +7,14 @@ from sqlalchemy.orm import Session
 
 from app.clock import Clock
 from app.config import Settings
-from app.models import RecoveryCode, Role, SessionToken, TokenKind, User
+from app.models import AuditAction, RecoveryCode, Role, SessionToken, TokenKind, User
 from app.repositories.auth import RecoveryCodeRepository, SessionTokenRepository
 from app.repositories.users import UserRepository
 from app.security import tokens
 from app.security.password_policy import password_problems
 from app.security.passwords import PasswordService
 from app.security.rate_limit import RateLimiter
+from app.services.audit import AuditRecorder
 from app.services.email import EmailMessage
 from app.services.errors import (
     InvalidCredentials,
@@ -60,6 +61,7 @@ class AuthService:
         self._users = UserRepository(session)
         self._tokens = SessionTokenRepository(session)
         self._codes = RecoveryCodeRepository(session)
+        self._audit = AuditRecorder(session, clock)
 
     def register(self, email: str, name: str, password: str, ip: str) -> EmailMessage:
         """Creates a client account.
@@ -73,15 +75,15 @@ class AuthService:
 
         if self._users.get_by_email(email) is None:
             try:
-                self._users.add(
-                    User(
-                        email=email,
-                        name=name,
-                        password_hash=password_hash,
-                        role=Role.CLIENT,
-                        created_at=self._clock(),
-                    )
+                user = User(
+                    email=email,
+                    name=name,
+                    password_hash=password_hash,
+                    role=Role.CLIENT,
+                    created_at=self._clock(),
                 )
+                self._users.add(user)
+                self._record(AuditAction.REGISTERED, user)
                 self._session.commit()
                 return EmailMessage(
                     to=email,
@@ -116,6 +118,15 @@ class AuthService:
         stored_hash = user.password_hash if user and user.can_sign_in else None
         self._session.commit()
         if not self._passwords.verify(stored_hash, password):
+            # Written for unknown addresses too, so both cases cost the same.
+            self._audit.record(
+                AuditAction.LOGIN_FAILED,
+                actor_id=None,
+                organization_id=user.organization_id if user else None,
+                target_type="user",
+                target_id=user.id if user else None,
+            )
+            self._session.commit()
             raise InvalidCredentials
 
         user = self._users.get_fresh(user.id)
@@ -136,6 +147,7 @@ class AuthService:
                 expires_at=expires_at,
             )
         )
+        self._record(AuditAction.LOGIN, user, {"channel": kind})
         self._session.commit()
 
         self._limiter.reset_prefix(pair_key)
@@ -154,7 +166,11 @@ class AuthService:
         return AuthContext(user=user, token_id=record.id)
 
     def logout(self, token_id: int) -> None:
-        self._tokens.revoke(token_id, self._clock())
+        token = self._tokens.get(token_id)
+        if token is not None and token.revoked_at is None:
+            self._tokens.revoke(token_id, self._clock())
+            user = self._users.get_by_id(token.user_id)
+            self._record(AuditAction.LOGOUT, user, {"channel": token.kind})
         self._session.commit()
 
     def request_password_reset(self, email: str, ip: str) -> EmailMessage | None:
@@ -236,9 +252,20 @@ class AuthService:
             raise InvalidRecoveryCode
         user.password_hash = new_hash
         self._tokens.revoke_all_for_user(user.id, now)
+        self._record(AuditAction.PASSWORD_RESET, user)
         self._session.commit()
         self._limiter.reset_prefix(("login-pair", email))
         self._limiter.reset_prefix(("login-email", email))
+
+    def _record(self, action: AuditAction, user: User, changes: dict | None = None) -> None:
+        self._audit.record(
+            action,
+            actor_id=user.id,
+            organization_id=user.organization_id,
+            target_type="user",
+            target_id=user.id,
+            changes=changes,
+        )
 
     @property
     def _secret_key(self) -> str:

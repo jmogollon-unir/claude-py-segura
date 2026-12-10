@@ -171,6 +171,8 @@ def current_session(request: Request, service: AuthService) -> AuthContext | Non
     if not token:
         return None
     try:
-        return service.authenticate(token, TokenKind.WEB)
+        auth = service.authenticate(token, TokenKind.WEB)
     except NotAuthenticated:
         return None
+    request.state.user_id = auth.user.id  # for the request log
+    return auth

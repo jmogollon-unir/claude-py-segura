@@ -9,7 +9,7 @@ from app.clock import Clock
 from app.config import Settings
 from app.exports.render import render_csv, render_pdf, render_zip
 from app.labels import PRIORITY_LABELS, STATUS_LABELS
-from app.models import Role, Ticket
+from app.models import AuditAction, Role, Ticket
 from app.repositories.tickets import TicketRepository
 from app.repositories.users import OrganizationRepository, UserRepository
 from app.schemas.exports import (
@@ -23,6 +23,7 @@ from app.schemas.exports import (
     TicketExportQuery,
 )
 from app.services.access import current_actor, transaction
+from app.services.audit import AuditRecorder
 from app.services.errors import ExportTooLarge, InvalidData
 
 CONTENT_TYPES = {
@@ -70,6 +71,7 @@ class ExportService:
         self._tickets = TicketRepository(session)
         self._users = UserRepository(session)
         self._organizations = OrganizationRepository(session)
+        self._audit = AuditRecorder(session, clock)
 
     def export_tickets(self, actor_id: int, query: TicketExportQuery) -> ExportFile:
         limit = self._settings.export_max_rows
@@ -83,13 +85,15 @@ class ExportService:
 
         # Files are built after releasing the database connection.
         base = _base_name(query.filename, f"tickets-{self._clock():%Y%m%d}")
-        return self._package(
+        file = self._package(
             query.format,
             base,
             csv_table=self._detail_table(tickets, names, organizations),
             pdf_table=self._summary_table(tickets),
             widths=(14, 150, 35, 30, 42),
         )
+        self._record_export(AuditAction.TICKETS_EXPORTED, actor_id, query, file, len(tickets))
+        return file
 
     def monthly_report(self, actor_id: int, query: MonthlyReportQuery) -> MonthlyReport:
         year, month = (int(part) for part in query.month.split("-"))
@@ -146,9 +150,30 @@ class ExportService:
             rows=[[r.organization, r.agent, r.opened, r.closed] for r in report.rows],
         )
         base = _base_name(query.filename, f"informe-{report.month}")
-        return self._package(
+        file = self._package(
             query.format, base, csv_table=table, pdf_table=table, widths=(90, 110, 30, 30)
         )
+        self._record_export(
+            AuditAction.REPORT_EXPORTED, actor_id, query, file, len(report.rows)
+        )
+        return file
+
+    def _record_export(
+        self, action: AuditAction, actor_id: int, query, file: ExportFile, rows: int
+    ) -> None:
+        """Only files that were actually produced are recorded."""
+        filters = query.model_dump(
+            mode="json", exclude_defaults=True, exclude={"format", "filename"}
+        )
+        with transaction(self._session):
+            actor = current_actor(self._session, actor_id)
+            self._audit.record(
+                action,
+                actor_id=actor.id,
+                organization_id=actor.organization_id,
+                target_type="export",
+                changes={"filename": file.filename, "rows": rows, "filters": filters},
+            )
 
     def _check_rows(self, total: int) -> None:
         if total > self._settings.export_max_rows:

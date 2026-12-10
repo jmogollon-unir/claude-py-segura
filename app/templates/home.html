@@ -8,7 +8,10 @@
 </dl>
 <p><a href="/app/tickets">Tickets</a></p>
 <p><a href="/app/export">Exportar e informes</a></p>
-{% if user.role in ("global_admin", "org_admin") %}<p><a href="/app/users">Usuarios</a></p>{% endif %}
+{% if user.role in ("global_admin", "org_admin") %}
+<p><a href="/app/users">Usuarios</a></p>
+<p><a href="/app/audit">Auditoría</a></p>
+{% endif %}
 <form method="post" action="/app/logout">
   <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
   <button type="submit">Cerrar sesión</button>

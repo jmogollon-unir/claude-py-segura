@@ -10,6 +10,7 @@ Plataforma de gestión de incidencias de soporte técnico para varias organizaci
 | 2. Organizaciones, usuarios y roles | Implementado |
 | 3. Gestión de tickets | Implementado |
 | 4. Reportes y exportación | Implementado |
+| 5. Auditoría, logs y notificaciones | Implementado |
 
 ## Puesta en marcha
 
@@ -25,7 +26,7 @@ Las cookies del panel llevan siempre `Secure`, así que en local conviene servir
 ```bash
 openssl req -x509 -newkey rsa:2048 -nodes -days 30 -subj /CN=localhost -keyout key.pem -out cert.pem
 read -s "TICKETFLOW_SEED_PASSWORD?Contraseña para las cuentas de prueba: " && export TICKETFLOW_SEED_PASSWORD   # zsh
-uvicorn app.main:create_app --factory --ssl-keyfile key.pem --ssl-certfile cert.pem
+uvicorn app.main:create_app --factory --no-server-header --ssl-keyfile key.pem --ssl-certfile cert.pem
 ```
 
 En bash, la lectura es `read -s -p "Contraseña: " TICKETFLOW_SEED_PASSWORD`.
@@ -80,6 +81,7 @@ puede iniciar sesión con ellas.
 | `PUBLIC_BASE_URL` | `https://localhost:8000` | Dirección pública con la que se construyen los enlaces de invitación. |
 | `INVITATION_TTL_HOURS` | 72 | Caducidad de la invitación. |
 | `INVITATIONS_MAX_PER_USER` | 30 | Invitaciones enviadas por persona en cada ventana. |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` o `ERROR`. |
 | `EXPORT_MAX_ROWS` | 2000 | Filas máximas de una exportación o informe (tope: 20 000). |
 | `EXPORT_MAX_BYTES` | 10485760 | Tamaño máximo de cada archivo generado. |
 
@@ -244,6 +246,66 @@ desconocidos o no válidos se rechazan con 422.
 - No se ejecuta ningún comando del sistema.
 - No hay límite de frecuencia. Un PDF de 2000 filas tarda varios segundos en generarse.
 
+## Auditoría y notificaciones (`/api/v1`)
+
+| Método y ruta | Parámetros | Quién |
+|---|---|---|
+| `GET /audit` | `action`, `actor_id`, `organization_id`, `target_type`, `target_id`, `created_from`, `created_to`, `page`, `page_size` | Admin. global (todo) y admin. de organización (la suya) |
+| `GET /notifications` | `page`, `page_size` | Cualquier usuario, solo las suyas |
+
+### Qué se audita
+
+| Acciones | Datos del cambio |
+|---|---|
+| `auth.login`, `auth.logout` | Canal (`api` o `web`) |
+| `auth.login_failed`, `auth.registered`, `auth.password_reset` | — |
+| `user.profile_updated`, `user.role_changed` | Valor anterior y nuevo |
+| `user.deactivated`, `user.reactivated` | — |
+| `invitation.created`, `invitation.accepted` | Correo y rol; usuario y rol |
+| `organization.created`, `organization.deactivated` | Identificador y nombre |
+| `ticket.created`, `ticket.deleted` | Contenido del ticket |
+| `ticket.updated`, `ticket.status_changed`, `ticket.assigned` | Valor anterior y nuevo |
+| `export.tickets`, `export.report` | Archivo, número de filas y filtros |
+
+Cada registro guarda además usuario, organización, fecha y objeto afectado, y se escribe en la
+misma transacción que el cambio. Los textos largos se recortan a 500 caracteres. Es de solo
+inserción: no hay rutas para modificarlo y la base de datos rechaza `UPDATE` y `DELETE` sobre
+la tabla. Como toda la base de datos, **se pierde al reiniciar**.
+
+### Notificaciones
+
+| Cuándo | A quién |
+|---|---|
+| Se asigna un ticket | Al agente asignado |
+| Cambia el estado de un ticket | A quien lo creó y al agente asignado |
+| Se invita a alguien | Correo con el enlace; si ya tiene cuenta, también aparece en su lista |
+
+Nadie recibe aviso de sus propias acciones, ni las cuentas desactivadas. Los textos solo
+incluyen el número del ticket y su estado: ni título, ni descripción, ni nombres. Un fallo al
+enviar el correo se registra y no deshace la operación.
+
+## Log de la aplicación
+
+Una línea JSON por evento en la salida de errores: `timestamp`, `level`, `event` y sus campos.
+Eventos: `request` (método, plantilla de la ruta, estado, duración, `request_id`, `user_id`),
+`request_rejected`, `unhandled_error`, `email_sent`, `email_failed` y `server`.
+
+- No se registran cuerpos, cabeceras ni parámetros de consulta.
+- Todo valor se sanea: sin saltos de línea ni caracteres de control, correos enmascarados
+  (`e***@dominio`) y contraseñas, tokens y cabeceras de autorización sustituidos por
+  `[redacted]`. El saneado de secretos se basa en patrones y es una segunda barrera: la primera
+  es no pasarlos al log.
+- El log de accesos de uvicorn se desactiva porque incluiría los parámetros de consulta.
+
+## Errores y cabeceras
+
+Un fallo inesperado responde 500 con un mensaje genérico y el `request_id`; el tipo, el mensaje
+saneado y la pila quedan solo en el log. Todas las respuestas llevan `Content-Security-Policy`,
+`Strict-Transport-Security`, `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
+`Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` y
+`X-Request-ID`; salvo los archivos estáticos, también `Cache-Control: no-store`. Solo `/docs` y
+`/redoc` permiten código externo (cdn.jsdelivr.net) y en línea.
+
 ## Panel web
 
 | Ruta | Contenido |
@@ -257,6 +319,7 @@ desconocidos o no válidos se rechazan con 422.
 | `/app/tickets` | Lista de tickets con búsqueda, filtros, orden y paginación |
 | `/app/tickets/new`, `/app/tickets/{id}/edit` | Crear y editar un ticket |
 | `/app/export` | Exportar tickets y el informe mensual, con formato y nombre de archivo |
+| `/app/audit` | Registro de auditoría (administradores) |
 
 El cambio de rol, la desactivación, la gestión de organizaciones y, en los tickets, el cambio de
 estado, la asignación y el borrado se hacen por la API.
@@ -304,4 +367,4 @@ cada método de servicio cierra su transacción antes de devolver el control o c
 - El envío de correo es en memoria y no hay ninguna ruta para leerlo: los códigos y enlaces solo
   se pueden consultar desde las pruebas. Para usarlos de verdad hay que implementar `EmailSender`.
 - Detrás de un proxy inverso hay que arrancar uvicorn con `--proxy-headers` y
-  `--forwarded-allow-ips`, o todos los clientes compartirán IP. El proxy debe añadir HSTS.
+  `--forwarded-allow-ips`, o todos los clientes compartirán IP.

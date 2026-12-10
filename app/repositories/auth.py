@@ -13,6 +13,9 @@ class SessionTokenRepository:
     def add(self, token: SessionToken) -> None:
         self._session.add(token)
 
+    def get(self, token_id: int) -> SessionToken | None:
+        return self._session.get(SessionToken, token_id)
+
     def get_by_hash(self, token_hash: str, kind: TokenKind) -> SessionToken | None:
         return self._session.scalar(
             select(SessionToken).where(

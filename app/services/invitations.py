@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.clock import Clock
 from app.config import Settings
-from app.models import Invitation, Role, User
+from app.models import AuditAction, Invitation, NotificationKind, Role, User
 from app.repositories.auth import RecoveryCodeRepository, SessionTokenRepository
 from app.repositories.invitations import InvitationRepository
 from app.repositories.users import OrganizationRepository, UserRepository
@@ -13,6 +13,7 @@ from app.security.password_policy import password_problems
 from app.security.passwords import PasswordService
 from app.security.rate_limit import RateLimiter
 from app.services.access import accessible_organization, current_actor, transaction
+from app.services.audit import AuditRecorder
 from app.services.email import EmailMessage
 from app.services.errors import (
     Conflict,
@@ -21,6 +22,7 @@ from app.services.errors import (
     TooManyAttempts,
     WeakPassword,
 )
+from app.services.notifications import Notifier
 from app.services.users import ASSIGNABLE_ROLES
 
 ACCEPT_PATH = "/app/invitations/accept"
@@ -43,6 +45,8 @@ class InvitationService:
         self._users = UserRepository(session)
         self._organizations = OrganizationRepository(session)
         self._invitations = InvitationRepository(session)
+        self._audit = AuditRecorder(session, clock)
+        self._notifier = Notifier(session, clock)
 
     def invite(
         self, actor_id: int, organization_id: int, email: str, role: Role
@@ -80,6 +84,22 @@ class InvitationService:
                 expires_at=now + timedelta(hours=self._settings.invitation_ttl_hours),
             )
             self._invitations.add(invitation)
+            self._session.flush()
+            self._audit.record(
+                AuditAction.INVITATION_CREATED,
+                actor_id=actor.id,
+                organization_id=organization.id,
+                target_type="invitation",
+                target_id=invitation.id,
+                changes={"email": email, "role": role},
+            )
+            if existing is not None:
+                # Its e-mail is the one built below; here it only appears in the list.
+                self._notifier.record(
+                    existing.id,
+                    NotificationKind.INVITATION,
+                    "Has recibido una invitación a una organización. Revisa tu correo.",
+                )
             message = self._message(email, organization.name, value, self._can_join(existing))
         return invitation, message
 
@@ -119,6 +139,14 @@ class InvitationService:
             user.role = invitation.role
             user.organization_id = invitation.organization_id
             self._users.add(user)
+            self._audit.record(
+                AuditAction.INVITATION_ACCEPTED,
+                actor_id=user.id,
+                organization_id=user.organization_id,
+                target_type="invitation",
+                target_id=invitation.id,
+                changes={"user_id": user.id, "role": user.role},
+            )
         self._limiter.reset_prefix(("login-pair", user.email))
         self._limiter.reset_prefix(("login-email", user.email))
         return user

@@ -145,13 +145,22 @@ class TicketRepository:
         counts.update({status: number for status, number in rows})
         return counts
 
-    def unassign_pending(self, user_id: int, now: datetime) -> None:
-        """Releases the unfinished tickets of someone who can no longer work on them."""
-        self._session.execute(
-            update(Ticket)
-            .where(
-                Ticket.assignee_id == user_id,
-                Ticket.status.not_in([TicketStatus.RESOLVED, TicketStatus.CLOSED]),
-            )
-            .values(assignee_id=None, updated_at=now)
+    def unassign_pending(self, user_id: int, now: datetime) -> list[tuple[int, int]]:
+        """Releases the unfinished tickets of someone who can no longer work on them.
+
+        Returns the (ticket, organization) identifiers affected.
+        """
+        pending = (
+            Ticket.assignee_id == user_id,
+            Ticket.status.not_in([TicketStatus.RESOLVED, TicketStatus.CLOSED]),
         )
+        released = [
+            (ticket_id, organization_id)
+            for ticket_id, organization_id in self._session.execute(
+                select(Ticket.id, Ticket.organization_id).where(*pending)
+            )
+        ]
+        self._session.execute(
+            update(Ticket).where(*pending).values(assignee_id=None, updated_at=now)
+        )
+        return released

@@ -50,6 +50,8 @@ MATRIX = {
     ("patch", MEMBER + "/role"): ({"role": "agent"}, ORGANIZATION_ADMINS),
     ("post", MEMBER + "/deactivate"): (None, ORGANIZATION_ADMINS),
     ("post", MEMBER + "/reactivate"): (None, ORGANIZATION_ADMINS),
+    # Every administrator may read the audit log, each within their own scope.
+    ("get", "/api/v1/audit"): (None, [401, 200, 200, 200, 403, 403, 403]),
 }
 PUBLIC = {
     ("post", "/api/v1/auth/register"),
@@ -62,6 +64,7 @@ ANY_SIGNED_IN_USER = {
     ("post", "/api/v1/auth/logout"),
     ("get", "/api/v1/auth/me"),
     ("patch", "/api/v1/auth/me"),
+    ("get", "/api/v1/notifications"),
 }
 
 

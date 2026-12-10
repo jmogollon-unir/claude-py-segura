@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}Auditoría{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="/app">Inicio</a></p>
+<h1>Auditoría</h1>
+<form method="get" action="/app/audit" class="filters">
+  <label>Acción
+    <select name="action">
+      <option value="">Todas</option>
+      {% for action in actions %}<option value="{{ action.value }}" {% if values.action == action.value %}selected{% endif %}>{{ action.value }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Desde <input type="date" name="created_from" value="{{ values.created_from }}"></label>
+  <label>Hasta <input type="date" name="created_to" value="{{ values.created_to }}"></label>
+  <button type="submit">Filtrar</button>
+</form>
+<p>{{ total | default(0) }} registros</p>
+<div class="table">
+  <table>
+    <thead><tr><th>Fecha (UTC)</th><th>Usuario</th><th>Acción</th><th>Objeto</th><th>Datos del cambio</th></tr></thead>
+    <tbody>
+      {% for entry, actor, changes in rows %}
+      <tr>
+        <td>{{ entry.created_at.strftime("%d/%m/%Y %H:%M:%S") }}</td>
+        <td>{{ actor or "—" }}</td>
+        <td>{{ entry.action.value }}</td>
+        <td>{{ entry.target_type }}{% if entry.target_id %} n.º {{ entry.target_id }}{% endif %}</td>
+        <td class="changes">{{ changes }}</td>
+      </tr>
+      {% else %}
+      <tr><td colspan="5">No hay registros que mostrar.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% if previous_url or next_url %}
+<nav aria-label="Paginación">
+  {% if previous_url %}<a href="{{ previous_url }}">Anterior</a>{% endif %}
+  Página {{ page }} de {{ pages }}
+  {% if next_url %}<a href="{{ next_url }}">Siguiente</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}
