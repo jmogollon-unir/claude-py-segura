@@ -10,6 +10,7 @@ from app.services.auth import AuthContext, AuthService
 from app.services.errors import NotAuthenticated
 from app.services.invitations import InvitationService
 from app.services.organizations import OrganizationService
+from app.services.tickets import TicketService
 from app.services.users import UserService
 
 bearer_scheme = HTTPBearer(auto_error=False)
@@ -48,6 +49,12 @@ def get_invitation_service(
     )
 
 
+def get_ticket_service(
+    request: Request, session: Annotated[Session, Depends(get_session)]
+) -> TicketService:
+    return TicketService(session, request.app.state.clock)
+
+
 def get_client_ip(request: Request) -> str:
     """Peer address. X-Forwarded-For is not trusted here; see the README for proxies."""
     return request.client.host if request.client else "unknown"
@@ -57,6 +64,7 @@ AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
 OrganizationServiceDep = Annotated[OrganizationService, Depends(get_organization_service)]
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 InvitationServiceDep = Annotated[InvitationService, Depends(get_invitation_service)]
+TicketServiceDep = Annotated[TicketService, Depends(get_ticket_service)]
 # Bounded to SQLite's integer range, so absurd ids are rejected instead of overflowing.
 ObjectId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 ClientIp = Annotated[str, Depends(get_client_ip)]

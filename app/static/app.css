@@ -8,7 +8,12 @@ button { margin-top: .5rem; cursor: pointer; background: #1d4ed8; border-color: 
 .help { margin: 0; font-size: .875rem; opacity: .8; }
 .notice, .errors { border-left: .25rem solid #15803d; padding: .5rem .75rem; list-style: none; }
 .errors { border-color: #b91c1c; }
-main.wide { max-width: 44rem; }
+main.wide { max-width: 70rem; }
+textarea { font: inherit; padding: .55rem .65rem; border-radius: .375rem; border: 1px solid GrayText; resize: vertical; }
+.filters { grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr)); align-items: end; }
+.filters label { display: grid; gap: .2rem; }
+.filters input, .filters select { box-sizing: border-box; width: 100%; min-width: 0; }
+nav { display: flex; gap: 1rem; margin-top: .75rem; }
 select { font: inherit; padding: .55rem .65rem; border-radius: .375rem; border: 1px solid GrayText; }
 .table { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }

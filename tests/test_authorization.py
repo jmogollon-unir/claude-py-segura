@@ -15,6 +15,7 @@ from tests.conftest import (
     headers_for,
     register,
 )
+from tests.test_ticket_access import TICKET_ENDPOINTS
 
 OUTSIDER = "libre@example.com"  # self-registered, belongs to no organization
 ACTORS = [None, ROOT, ACME_ADMIN, GLOBEX_ADMIN, ACME_AGENT, ACME_CLIENT, OUTSIDER]
@@ -71,7 +72,7 @@ def test_every_api_endpoint_has_a_declared_access_rule(app):
         for method in operations
     }
 
-    assert published == set(MATRIX) | PUBLIC | ANY_SIGNED_IN_USER
+    assert published == set(MATRIX) | PUBLIC | ANY_SIGNED_IN_USER | TICKET_ENDPOINTS
 
 
 @pytest.mark.parametrize("method,path", sorted(ANY_SIGNED_IN_USER))

@@ -4,6 +4,7 @@ from app.clock import Clock
 from app.models import Organization, Role, User
 from app.repositories.auth import RecoveryCodeRepository, SessionTokenRepository
 from app.repositories.invitations import InvitationRepository
+from app.repositories.tickets import TicketRepository
 from app.repositories.users import UserRepository
 from app.services.access import accessible_organization, current_actor, transaction
 from app.services.errors import Forbidden, NotFound
@@ -38,6 +39,8 @@ class UserService:
                 raise Forbidden
             if user.role is Role.ORG_ADMIN and role is not Role.ORG_ADMIN:
                 InvitationRepository(self._session).revoke_by_inviter(user.id, self._clock())
+            if user.role is Role.AGENT and role is not Role.AGENT:
+                TicketRepository(self._session).unassign_pending(user.id, self._clock())
             user.role = role
         return user
 
@@ -48,6 +51,7 @@ class UserService:
             user.is_active = False
             SessionTokenRepository(self._session).revoke_all_for_user(user.id, now)
             RecoveryCodeRepository(self._session).invalidate_all(user.id, now)
+            TicketRepository(self._session).unassign_pending(user.id, now)
             InvitationRepository(self._session).revoke_by_inviter(user.id, now)
         return user
 

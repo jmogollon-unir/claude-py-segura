@@ -34,6 +34,8 @@ NOTICES = {
     "signed-out": "Has cerrado la sesión.",
     "invited": "Invitación enviada.",
     "invitation-accepted": "Invitación aceptada. Ya puedes iniciar sesión.",
+    "ticket-created": "Ticket creado.",
+    "ticket-saved": "Cambios guardados.",
 }
 ROLE_LABELS = {
     Role.GLOBAL_ADMIN: "Administrador global",

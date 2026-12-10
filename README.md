@@ -8,6 +8,7 @@ Plataforma de gestión de incidencias de soporte técnico para varias organizaci
 |---|---|
 | 1. Autenticación y sesiones | Implementado |
 | 2. Organizaciones, usuarios y roles | Implementado |
+| 3. Gestión de tickets | Implementado |
 
 ## Puesta en marcha
 
@@ -55,6 +56,8 @@ puede iniciar sesión con ellas.
 | pablo@globex.example.com | Administrador de organización | globex |
 | nuria@globex.example.com | Agente | globex |
 | diego@globex.example.com | Cliente | globex |
+
+`fixtures/tickets.json` añade 5 tickets de acme y 3 de globex.
 
 ## Configuración
 
@@ -118,8 +121,8 @@ válidos o contraseña débil, 429 demasiados intentos (con `Retry-After`).
 |---|---|
 | `global_admin` | Todas las organizaciones y sus usuarios. Solo se crea desde los datos de prueba: ninguna ruta lo concede. |
 | `org_admin` | Usuarios de su organización. |
-| `agent` | Su propio perfil (la gestión de incidencias llega en módulos posteriores). |
-| `client` | Su propio perfil. Es el rol de quien se registra por su cuenta, sin organización. |
+| `agent` | Tickets de su organización. |
+| `client` | Los tickets que haya creado. Es el rol de quien se registra por su cuenta; sin organización no puede crear tickets. |
 
 Reglas que se aplican en los servicios, tanto para la API como para el panel:
 
@@ -149,6 +152,59 @@ Reglas que se aplican en los servicios, tanto para la API como para el panel:
 - Desactivar una organización bloquea a todos sus miembros y anula sus invitaciones. No hay
   ninguna ruta para reactivarla.
 
+## API de tickets (`/api/v1/tickets`)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `POST /` | `title`, `description`, `category`, `priority`, `tags`, `organization_id` | 201 |
+| `GET /` | — (parámetros de consulta) | 200, página |
+| `GET /count-by-status` | — | 200, `counts` y `total` |
+| `GET /{id}` | — | 200 |
+| `PATCH /{id}` | `title`, `description`, `category`, `priority`, `tags` | 200 |
+| `PUT /{id}/status` | `status` | 200 |
+| `PUT /{id}/assignee` | `assignee_id` (`null` para quitarlo) | 200 |
+| `DELETE /{id}` | — | 204 |
+
+La ruta de la lista y la de creación son `/api/v1/tickets`, sin barra final.
+
+### Permisos
+
+| Operación | Admin. global | Admin. de org. | Agente | Cliente |
+|---|---|---|---|---|
+| Crear | Sí, indicando la organización | Sí | Sí | Sí |
+| Listar, consultar, editar contenido | Todos | Su organización | Su organización | Solo los suyos |
+| Cambiar estado, asignar agente | Sí | Sí | Sí | No |
+| Eliminar (definitivo) | Sí | Sí | No | No |
+
+En las operaciones sobre un ticket concreto, uno ajeno, uno inexistente y un rol sin permiso
+responden igual: 404. Solo se puede asignar un agente activo de la organización del ticket. Si
+un agente se desactiva o cambia de rol, sus tickets sin resolver quedan sin asignar.
+
+### Campos
+
+| Campo | Valores |
+|---|---|
+| `title` | 1–200 caracteres, una línea |
+| `description` | 1–10 000 caracteres |
+| `priority` | `low`, `medium` (por defecto), `high`, `urgent` |
+| `status` | `open` (inicial), `in_progress`, `on_hold`, `resolved`, `closed`; cualquier transición |
+| `category` | Texto libre de 1–50 caracteres, en minúsculas |
+| `tags` | Hasta 10, de 1–30 letras, números, `-` o `_`, en minúsculas |
+
+### Parámetros de la lista
+
+| Parámetro | Descripción |
+|---|---|
+| `q` | Texto en título o descripción, sin distinguir mayúsculas (sí tildes). |
+| `status`, `priority`, `category`, `tag`, `assignee_id`, `organization_id` | Filtros exactos; se combinan con «y». Nunca amplían lo visible. |
+| `created_from`, `created_to` | Fechas `AAAA-MM-DD` en UTC, ambas incluidas. |
+| `sort` | `created_at` (por defecto), `updated_at`, `id`, `organization_id`, `title`, `description`, `priority`, `status`, `category`, `creator_id`, `assignee_id`. |
+| `dir` | `asc` o `desc` (por defecto). |
+| `page`, `page_size` | Desde 1; tamaño 20 por defecto y 100 como máximo. |
+
+Prioridad y estado se ordenan por su significado, no alfabéticamente. Los parámetros
+desconocidos o no válidos se rechazan con 422.
+
 ## Panel web
 
 | Ruta | Contenido |
@@ -159,8 +215,11 @@ Reglas que se aplican en los servicios, tanto para la API como para el panel:
 | `/app/users` | Lleva a la lista propia; el admin. global elige organización |
 | `/app/organizations/{org}/users` | Lista de usuarios y formulario de invitación |
 | `/app/invitations/accept` | Aceptar una invitación |
+| `/app/tickets` | Lista de tickets con búsqueda, filtros, orden y paginación |
+| `/app/tickets/new`, `/app/tickets/{id}/edit` | Crear y editar un ticket |
 
-El cambio de rol, la desactivación y la gestión de organizaciones se hacen por la API.
+El cambio de rol, la desactivación, la gestión de organizaciones y, en los tickets, el cambio de
+estado, la asignación y el borrado se hacen por la API.
 
 ## Arquitectura
 
@@ -192,6 +251,8 @@ cada método de servicio cierra su transacción antes de devolver el control o c
 - **Panel:** cookies `__Host-`, `HttpOnly`, `Secure` y `SameSite`; token CSRF en cada formulario;
   CSP y protección contra marcos.
 - **Registros:** las respuestas de validación no devuelven los valores recibidos.
+- **Consultas:** todas pasan por el ORM con parámetros enlazados; `sort` se traduce mediante una
+  lista fija de columnas. Las plantillas escapan todo el contenido.
 
 ### Limitaciones conocidas
 

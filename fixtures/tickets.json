@@ -1,0 +1,114 @@
+[
+  {
+    "organization": "acme",
+    "creator": "elena@acme.example.com",
+    "assignee": "marcos@acme.example.com",
+    "title": "No puedo acceder al correo",
+    "description": "Desde esta mañana el cliente de correo pide la contraseña una y otra vez.",
+    "priority": "high",
+    "status": "open",
+    "category": "correo",
+    "tags": [
+      "acceso",
+      "correo"
+    ],
+    "created_at": "2026-11-02T09:15:00Z"
+  },
+  {
+    "organization": "acme",
+    "creator": "elena@acme.example.com",
+    "assignee": "marcos@acme.example.com",
+    "title": "La impresora de la segunda planta no responde",
+    "description": "Los trabajos se quedan en cola. IMPRESIÓN bloqueada para todo el equipo.",
+    "priority": "medium",
+    "status": "in_progress",
+    "category": "hardware",
+    "tags": [
+      "impresora"
+    ],
+    "created_at": "2026-11-05T11:00:00Z"
+  },
+  {
+    "organization": "acme",
+    "creator": "lucia@acme.example.com",
+    "assignee": null,
+    "title": "Alta de usuario para nueva incorporación",
+    "description": "Necesitamos cuenta y permisos para el equipo de ventas.",
+    "priority": "low",
+    "status": "on_hold",
+    "category": "cuentas",
+    "tags": [
+      "alta"
+    ],
+    "created_at": "2026-11-10T08:30:00Z"
+  },
+  {
+    "organization": "acme",
+    "creator": "elena@acme.example.com",
+    "assignee": "marcos@acme.example.com",
+    "title": "VPN lenta al 100% de uso",
+    "description": "La conexión VPN va muy lenta desde casa.",
+    "priority": "urgent",
+    "status": "resolved",
+    "category": "red",
+    "tags": [
+      "vpn",
+      "acceso"
+    ],
+    "created_at": "2026-11-18T16:45:00Z"
+  },
+  {
+    "organization": "acme",
+    "creator": "lucia@acme.example.com",
+    "assignee": null,
+    "title": "Renovar licencia de diseño",
+    "description": "La licencia caduca a final de mes.",
+    "priority": "medium",
+    "status": "closed",
+    "category": "software",
+    "tags": [],
+    "created_at": "2026-11-25T12:00:00Z"
+  },
+  {
+    "organization": "globex",
+    "creator": "diego@globex.example.com",
+    "assignee": "nuria@globex.example.com",
+    "title": "La aplicación de facturación se cierra",
+    "description": "Al exportar a PDF la aplicación se cierra sin mensaje.",
+    "priority": "high",
+    "status": "open",
+    "category": "software",
+    "tags": [
+      "facturacion"
+    ],
+    "created_at": "2026-11-03T10:00:00Z"
+  },
+  {
+    "organization": "globex",
+    "creator": "diego@globex.example.com",
+    "assignee": null,
+    "title": "Pantalla parpadeando",
+    "description": "El monitor parpadea cada pocos minutos.",
+    "priority": "low",
+    "status": "open",
+    "category": "hardware",
+    "tags": [
+      "monitor"
+    ],
+    "created_at": "2026-11-12T14:20:00Z"
+  },
+  {
+    "organization": "globex",
+    "creator": "pablo@globex.example.com",
+    "assignee": "nuria@globex.example.com",
+    "title": "Correo rechazado por el proveedor",
+    "description": "Los envíos externos vuelven con error 550.",
+    "priority": "urgent",
+    "status": "in_progress",
+    "category": "correo",
+    "tags": [
+      "correo"
+    ],
+    "created_at": "2026-11-20T09:00:00Z"
+  }
+]

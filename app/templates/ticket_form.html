@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}{{ "Ticket %d" % ticket.id if ticket else "Crear ticket" }}{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="/app/tickets">Volver a la lista</a></p>
+<h1>{{ "Ticket n.º %d" % ticket.id if ticket else "Crear ticket" }}</h1>
+{% if ticket %}
+<dl>
+  <dt>Estado</dt><dd>{{ status_labels[ticket.status] }}</dd>
+  <dt>Creador</dt><dd>{{ names[ticket.creator_id] }}</dd>
+  <dt>Agente asignado</dt><dd>{{ names.get(ticket.assignee_id, "Sin asignar") }}</dd>
+  <dt>Creado (UTC)</dt><dd>{{ ticket.created_at.strftime("%d/%m/%Y %H:%M") }}</dd>
+  <dt>Actualizado (UTC)</dt><dd>{{ ticket.updated_at.strftime("%d/%m/%Y %H:%M") }}</dd>
+</dl>
+{% endif %}
+<form method="post" action="{{ '/app/tickets/%d/edit' % ticket.id if ticket else '/app/tickets/new' }}">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  {% if organizations and not ticket %}
+  <label for="organization_id">Organización</label>
+  <select id="organization_id" name="organization_id">
+    {% for organization in organizations %}<option value="{{ organization.id }}" {% if values.organization_id == organization.id|string %}selected{% endif %}>{{ organization.name }}</option>{% endfor %}
+  </select>
+  {% endif %}
+  <label for="title">Título</label>
+  <input id="title" name="title" maxlength="200" required value="{{ values.title }}">
+  <label for="description">Descripción</label>
+  <textarea id="description" name="description" rows="8" maxlength="10000" required>{{ values.description }}</textarea>
+  <label for="priority">Prioridad</label>
+  <select id="priority" name="priority">
+    {% for key, label in priority_labels.items() %}<option value="{{ key.value }}" {% if values.priority == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+  </select>
+  <label for="category">Categoría</label>
+  <input id="category" name="category" maxlength="50" required value="{{ values.category }}">
+  <label for="tags">Etiquetas (separadas por comas)</label>
+  <input id="tags" name="tags" maxlength="400" value="{{ values.tags }}">
+  <button type="submit">{{ "Guardar cambios" if ticket else "Crear ticket" }}</button>
+</form>
+{% endblock %}

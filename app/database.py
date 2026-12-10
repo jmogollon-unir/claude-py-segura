@@ -1,6 +1,13 @@
+import unicodedata
+
 from sqlalchemy import Engine, create_engine, event
 from sqlalchemy.orm import Session, sessionmaker
 from sqlalchemy.pool import QueuePool
+
+
+def _casefold(value: str | None) -> str | None:
+    """SQLite only ignores case for ASCII; this also matches "Á" with "á"."""
+    return None if value is None else unicodedata.normalize("NFC", value).casefold()
 
 
 def create_db_engine() -> Engine:
@@ -20,8 +27,9 @@ def create_db_engine() -> Engine:
     )
 
     @event.listens_for(engine, "connect")
-    def _enable_foreign_keys(dbapi_connection, _record) -> None:
+    def _configure(dbapi_connection, _record) -> None:
         dbapi_connection.execute("PRAGMA foreign_keys=ON")
+        dbapi_connection.create_function("casefold", 1, _casefold, deterministic=True)
 
     return engine
 

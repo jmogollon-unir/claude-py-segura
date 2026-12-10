@@ -2,6 +2,7 @@ from app.models.auth import RecoveryCode, SessionToken, TokenKind
 from app.models.base import Base
 from app.models.invitation import Invitation
 from app.models.organization import Organization
+from app.models.ticket import Ticket, TicketPriority, TicketStatus, TicketTag
 from app.models.user import Role, User
 
 __all__ = [
@@ -11,6 +12,10 @@ __all__ = [
     "RecoveryCode",
     "Role",
     "SessionToken",
+    "Ticket",
+    "TicketPriority",
+    "TicketStatus",
+    "TicketTag",
     "TokenKind",
     "User",
 ]

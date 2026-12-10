@@ -1,13 +1,16 @@
+from datetime import UTC
 from pathlib import Path
 
-from pydantic import BaseModel, ConfigDict, TypeAdapter, model_validator
+from pydantic import AwareDatetime, BaseModel, ConfigDict, TypeAdapter, model_validator
 from sqlalchemy.orm import Session
 
 from app.clock import Clock
 from app.config import Settings
-from app.models import Organization, Role, User
+from app.models import Organization, Role, Ticket, TicketStatus, User
+from app.repositories.tickets import TicketRepository
 from app.repositories.users import OrganizationRepository, UserRepository
 from app.schemas.auth import Email, Name
+from app.schemas.tickets import TicketContent
 from app.security.password_policy import password_problems
 from app.security.passwords import PasswordService
 
@@ -36,6 +39,14 @@ class UserFixture(BaseModel):
         return self
 
 
+class TicketFixture(TicketContent):
+    organization: str
+    creator: Email
+    assignee: Email | None = None
+    status: TicketStatus
+    created_at: AwareDatetime
+
+
 def _read(path: Path, item_type: type[BaseModel]):
     return TypeAdapter(list[item_type]).validate_json(path.read_bytes())
 
@@ -48,6 +59,7 @@ def load_fixtures(
     organizations = OrganizationRepository(session)
     users = UserRepository(session)
     ids: dict[str, int] = {}
+    accounts: dict[str, User] = {}
 
     for item in _read(settings.fixtures_dir / "organizations.json", OrganizationFixture):
         organization = Organization(slug=item.slug, name=item.name)
@@ -70,8 +82,7 @@ def load_fixtures(
                     f"TICKETFLOW_SEED_PASSWORD is too weak for {item.email}: "
                     + " ".join(problems)
                 )
-        users.add(
-            User(
+        account = accounts[item.email] = User(
                 email=item.email,
                 name=item.name,
                 password_hash=(
@@ -83,5 +94,38 @@ def load_fixtures(
                 organization_id=ids[item.organization] if item.organization else None,
                 created_at=clock(),
             )
-        )
+        users.add(account)
+
+    _load_tickets(session, settings.fixtures_dir / "tickets.json", ids, accounts)
     session.commit()
+
+
+def _load_tickets(
+    session: Session, path: Path, organizations: dict[str, int], accounts: dict[str, User]
+) -> None:
+    tickets = TicketRepository(session)
+    for item in _read(path, TicketFixture):
+        organization_id = organizations[item.organization]
+        creator = accounts[item.creator]
+        assignee = accounts[item.assignee] if item.assignee else None
+        if creator.organization_id != organization_id:
+            raise ValueError(f"ticket {item.title!r}: creator from another organization")
+        if assignee and (
+            assignee.organization_id != organization_id or assignee.role is not Role.AGENT
+        ):
+            raise ValueError(f"ticket {item.title!r}: assignee is not one of its agents")
+        created_at = item.created_at.astimezone(UTC).replace(tzinfo=None)
+        ticket = Ticket(
+            organization_id=organization_id,
+            title=item.title,
+            description=item.description,
+            priority=item.priority,
+            status=item.status,
+            category=item.category,
+            creator_id=creator.id,
+            assignee_id=assignee.id if assignee else None,
+            created_at=created_at,
+            updated_at=created_at,
+        )
+        ticket.replace_tags(item.tags)
+        tickets.add(ticket)

@@ -1,7 +1,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Organization, User
+from app.models import Organization, Role, User
 
 
 class UserRepository:
@@ -30,6 +30,17 @@ class UserRepository:
                 .order_by(User.name, User.id)
             )
         )
+
+    def list_agents(self, organization_id: int | None = None) -> list[User]:
+        """Active agents, of one organization or of all of them."""
+        statement = select(User).where(User.role == Role.AGENT, User.is_active)
+        if organization_id is not None:
+            statement = statement.where(User.organization_id == organization_id)
+        return list(self._session.scalars(statement.order_by(User.name, User.id)))
+
+    def names_by_id(self, user_ids: set[int]) -> dict[int, str]:
+        rows = self._session.execute(select(User.id, User.name).where(User.id.in_(user_ids)))
+        return {user_id: name for user_id, name in rows}
 
     def get_by_email(self, email: str) -> User | None:
         return self._session.scalar(select(User).where(User.email == email))
