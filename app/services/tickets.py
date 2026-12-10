@@ -136,7 +136,7 @@ class TicketService:
             if assignee_id is not None:
                 agent = self._users.get_in_organization(assignee_id, ticket.organization_id)
                 # One answer for every reason, so other accounts cannot be probed.
-                if agent is None or agent.role is not Role.AGENT or not agent.is_active:
+                if agent is None or agent.role is not Role.AGENT or not agent.can_sign_in:
                     raise InvalidData("El agente indicado no es válido.")
             previous = ticket.assignee_id
             ticket.assignee_id = assignee_id

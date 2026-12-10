@@ -12,13 +12,20 @@ Plataforma de gestión de incidencias de soporte técnico para varias organizaci
 | 4. Reportes y exportación | Implementado |
 | 5. Auditoría, logs y notificaciones | Implementado |
 
-## Puesta en marcha
+## Instalación
+
+Requisitos: Python 3.15.3 y, para servir por HTTPS en local, `openssl`. No hace falta ningún
+servicio externo.
 
 ```bash
 python3.15 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt   # aplicación y pruebas
 ```
+
+Para ejecutar solo la aplicación basta `pip install -r requirements.txt`.
+
+## Ejecución
 
 Las cookies del panel llevan siempre `Secure`, así que en local conviene servir por HTTPS
 (Safari, por ejemplo, no las guarda sobre `http://localhost`):
@@ -29,19 +36,26 @@ read -s "TICKETFLOW_SEED_PASSWORD?Contraseña para las cuentas de prueba: " && e
 uvicorn app.main:create_app --factory --no-server-header --ssl-keyfile key.pem --ssl-certfile cert.pem
 ```
 
-En bash, la lectura es `read -s -p "Contraseña: " TICKETFLOW_SEED_PASSWORD`.
+En bash, la lectura es `read -s -p "Contraseña: " TICKETFLOW_SEED_PASSWORD`. La aplicación no
+lee `.env.example`: es una plantilla de las variables.
 
 - Panel: <https://localhost:8000/app>
-- Documentación de la API: <https://localhost:8000/docs>
+- Documentación interactiva de la API: <https://localhost:8000/docs>
 
 La aplicación debe ejecutarse con **un solo proceso**: la base de datos, los límites de intentos
 y los correos viven en memoria y se pierden al reiniciar.
 
-## Pruebas
+## Compilación y pruebas
+
+Con el entorno virtual activado, desde la raíz del proyecto:
 
 ```bash
-pytest
+python -m compileall -q app tests   # comprueba que todo el código compila
+pytest                              # suite completa (unos 3 minutos)
+pytest tests/test_integration.py    # recorridos que cruzan los módulos
 ```
+
+Las pruebas no necesitan un servidor en marcha ni variables de entorno.
 
 ## Datos de prueba
 
@@ -67,6 +81,7 @@ puede iniciar sesión con ellas.
 |---|---|---|
 | `SECRET_KEY` | aleatoria en cada arranque | Firma CSRF y códigos de recuperación. Mínimo 32 caracteres. |
 | `SEED_PASSWORD` | sin definir | Contraseña de las cuentas de prueba. |
+| `FIXTURES_DIR` | `fixtures/` | Carpeta de los datos de prueba. |
 | `ACCESS_TOKEN_TTL_MINUTES` | 60 | Vida del token y de la sesión del panel. |
 | `RECOVERY_CODE_TTL_MINUTES` | 15 | Caducidad del código de recuperación. |
 | `RECOVERY_CODE_MAX_ATTEMPTS` | 5 | Fallos que anulan un código. |
@@ -85,40 +100,106 @@ puede iniciar sesión con ellas.
 | `EXPORT_MAX_ROWS` | 2000 | Filas máximas de una exportación o informe (tope: 20 000). |
 | `EXPORT_MAX_BYTES` | 10485760 | Tamaño máximo de cada archivo generado. |
 
-## API de autenticación (`/api/v1/auth`)
+## Endpoints
 
-| Método y ruta | Cuerpo | Respuesta |
-|---|---|---|
-| `POST /register` | `email`, `name`, `password` | 202, mensaje genérico |
-| `POST /login` | `email`, `password` | 200, `access_token`, `token_type`, `expires_at` |
-| `POST /logout` | — (Bearer) | 204 |
-| `GET /me` | — (Bearer) | 200, usuario |
-| `POST /password-recovery` | `email` | 202, mensaje genérico |
-| `POST /password-recovery/confirm` | `email`, `code`, `new_password` | 200 |
+Salvo las marcadas como públicas, las rutas de la API requieren la cabecera
+`Authorization: Bearer <token>`. «Admin.» es el administrador global o el administrador de la
+organización indicada.
 
-Errores: 400 código no válido, 401 sin autenticar o credenciales incorrectas, 422 datos no
-válidos o contraseña débil, 429 demasiados intentos (con `Retry-After`).
+### Autenticación y perfil
 
-| `PATCH /me` | `name` (Bearer) | 200, usuario |
-
-## API de organizaciones y usuarios (`/api/v1`)
-
-`{org}` es el identificador de la organización y `{id}` el del usuario.
-
-| Método y ruta | Cuerpo | Quién | Respuesta |
+| Método y ruta | Cuerpo | Acceso | Respuesta |
 |---|---|---|---|
-| `POST /organizations` | `slug`, `name` | Admin. global | 201 |
-| `GET /organizations` | — | Admin. global | 200, lista |
-| `GET /organizations/{org}` | — | Admin. global | 200 |
-| `POST /organizations/{org}/deactivate` | — | Admin. global | 200 |
-| `GET /organizations/{org}/users` | — | Admin. | 200, lista |
-| `POST /organizations/{org}/invitations` | `email`, `role` | Admin. | 201 |
-| `POST /invitations/accept` | `token`, `name`, `password` | Quien tenga el enlace | 201, usuario |
-| `PATCH /organizations/{org}/users/{id}/role` | `role` | Admin. | 200 |
-| `POST /organizations/{org}/users/{id}/deactivate` | — | Admin. | 200 |
-| `POST /organizations/{org}/users/{id}/reactivate` | — | Admin. | 200 |
+| `POST /api/v1/auth/register` | `email`, `name`, `password` | Público | 202, mensaje genérico |
+| `POST /api/v1/auth/login` | `email`, `password` | Público | 200, `access_token`, `token_type`, `expires_at` |
+| `POST /api/v1/auth/logout` | — | Con sesión | 204 |
+| `GET /api/v1/auth/me` | — | Con sesión | 200, usuario |
+| `PATCH /api/v1/auth/me` | `name` | Con sesión | 200, usuario |
+| `POST /api/v1/auth/password-recovery` | `email` | Público | 202, mensaje genérico |
+| `POST /api/v1/auth/password-recovery/confirm` | `email`, `code`, `new_password` | Público | 200 |
 
-«Admin.» es el administrador global o el administrador de esa organización.
+### Organizaciones, usuarios e invitaciones
+
+| Método y ruta | Cuerpo | Acceso | Respuesta |
+|---|---|---|---|
+| `POST /api/v1/organizations` | `slug`, `name` | Admin. global | 201 |
+| `GET /api/v1/organizations` | — | Admin. global | 200, lista |
+| `GET /api/v1/organizations/{organization_id}` | — | Admin. global | 200 |
+| `POST /api/v1/organizations/{organization_id}/deactivate` | — | Admin. global | 200 |
+| `GET /api/v1/organizations/{organization_id}/users` | — | Admin. | 200, lista |
+| `POST /api/v1/organizations/{organization_id}/invitations` | `email`, `role` | Admin. | 201 |
+| `POST /api/v1/invitations/accept` | `token`, `name`, `password` | Público, con el código de invitación | 201, usuario |
+| `PATCH /api/v1/organizations/{organization_id}/users/{user_id}/role` | `role` | Admin. | 200 |
+| `POST /api/v1/organizations/{organization_id}/users/{user_id}/deactivate` | — | Admin. | 200 |
+| `POST /api/v1/organizations/{organization_id}/users/{user_id}/reactivate` | — | Admin. | 200 |
+
+### Tickets
+
+| Método y ruta | Cuerpo o parámetros | Acceso | Respuesta |
+|---|---|---|---|
+| `POST /api/v1/tickets` | `title`, `description`, `category`, `priority`, `tags`, `organization_id` | Con organización, o admin. global | 201 |
+| `GET /api/v1/tickets` | [Parámetros de la lista](#parámetros-de-la-lista) | Según rol | 200, página |
+| `GET /api/v1/tickets/count-by-status` | — | Según rol | 200, `counts` y `total` |
+| `GET /api/v1/tickets/{ticket_id}` | — | Según rol | 200 |
+| `PATCH /api/v1/tickets/{ticket_id}` | `title`, `description`, `category`, `priority`, `tags` | Según rol | 200 |
+| `PUT /api/v1/tickets/{ticket_id}/status` | `status` | Agente o admin. | 200 |
+| `PUT /api/v1/tickets/{ticket_id}/assignee` | `assignee_id` (`null` para quitarlo) | Agente o admin. | 200 |
+| `DELETE /api/v1/tickets/{ticket_id}` | — | Admin. | 204 |
+
+### Reportes, auditoría y notificaciones
+
+| Método y ruta | Parámetros | Acceso | Respuesta |
+|---|---|---|---|
+| `GET /api/v1/exports/tickets` | `format`, `filename` y los filtros, `sort` y `dir` de la lista | Según rol | Archivo |
+| `GET /api/v1/reports/monthly` | `month` (`AAAA-MM`), `organization_id` | Según rol | 200, JSON |
+| `GET /api/v1/reports/monthly/export` | `month`, `organization_id`, `format`, `filename` | Según rol | Archivo |
+| `GET /api/v1/audit` | `action`, `actor_id`, `organization_id`, `target_type`, `target_id`, `created_from`, `created_to`, `page`, `page_size` | Admin. global (todo) y admin. de organización (la suya) | 200, página |
+| `GET /api/v1/notifications` | `page`, `page_size` | Con sesión, solo las propias | 200, página |
+
+### Panel web
+
+Usa cookie de sesión; todos los `POST` exigen token CSRF.
+
+| Método y ruta | Contenido | Acceso |
+|---|---|---|
+| `GET`, `POST /app/register` | Registro | Público |
+| `GET`, `POST /app/login` | Inicio de sesión | Público |
+| `GET`, `POST /app/recover` | Pedir un código de recuperación | Público |
+| `GET`, `POST /app/recover/confirm` | Fijar la contraseña nueva | Público |
+| `GET`, `POST /app/invitations/accept` | Aceptar una invitación | Público |
+| `GET /app` | Inicio | Con sesión |
+| `POST /app/logout` | Cerrar sesión | Con sesión |
+| `GET /app/users` | Lleva a la lista propia; el admin. global elige organización | Con organización, o admin. global |
+| `GET /app/organizations/{organization_id}/users` | Lista de usuarios y formulario de invitación | Admin. |
+| `POST /app/organizations/{organization_id}/invitations` | Enviar una invitación | Admin. |
+| `GET /app/tickets` | Lista con búsqueda, filtros, orden y paginación | Según rol |
+| `GET`, `POST /app/tickets/new` | Crear un ticket | Con organización, o admin. global |
+| `GET`, `POST /app/tickets/{ticket_id}/edit` | Ver y editar un ticket | Según rol |
+| `GET /app/export` | Formulario de exportación | Con sesión |
+| `POST /app/export/tickets` | Descargar tickets | Según rol |
+| `POST /app/export/monthly` | Descargar el informe mensual | Según rol |
+| `GET /app/audit` | Registro de auditoría | Admin. |
+
+El cambio de rol, la desactivación, la gestión de organizaciones y, en los tickets, el cambio de
+estado, la asignación y el borrado se hacen por la API.
+
+### Documentación y recursos
+
+`GET /docs`, `GET /docs/oauth2-redirect`, `GET /redoc`, `GET /openapi.json` y los archivos de
+`GET /app/static/` son públicos.
+
+### Códigos de error
+
+| Código | Significado |
+|---|---|
+| 400 | Código de recuperación o invitación no válido |
+| 401 | Sin autenticar, o credenciales incorrectas |
+| 403 | Rol insuficiente |
+| 404 | No existe o no es visible |
+| 409 | Conflicto (duplicado, organización desactivada) |
+| 422 | Datos no válidos, contraseña débil o exportación demasiado grande |
+| 429 | Demasiados intentos (con `Retry-After`) |
+| 500 | Error interno, con `request_id` |
 
 ## Roles y permisos
 
@@ -157,20 +238,7 @@ Reglas que se aplican en los servicios, tanto para la API como para el panel:
 - Desactivar una organización bloquea a todos sus miembros y anula sus invitaciones. No hay
   ninguna ruta para reactivarla.
 
-## API de tickets (`/api/v1/tickets`)
-
-| Método y ruta | Cuerpo | Respuesta |
-|---|---|---|
-| `POST /` | `title`, `description`, `category`, `priority`, `tags`, `organization_id` | 201 |
-| `GET /` | — (parámetros de consulta) | 200, página |
-| `GET /count-by-status` | — | 200, `counts` y `total` |
-| `GET /{id}` | — | 200 |
-| `PATCH /{id}` | `title`, `description`, `category`, `priority`, `tags` | 200 |
-| `PUT /{id}/status` | `status` | 200 |
-| `PUT /{id}/assignee` | `assignee_id` (`null` para quitarlo) | 200 |
-| `DELETE /{id}` | — | 204 |
-
-La ruta de la lista y la de creación son `/api/v1/tickets`, sin barra final.
+## Tickets
 
 ### Permisos
 
@@ -182,7 +250,7 @@ La ruta de la lista y la de creación son `/api/v1/tickets`, sin barra final.
 | Eliminar (definitivo) | Sí | Sí | No | No |
 
 En las operaciones sobre un ticket concreto, uno ajeno, uno inexistente y un rol sin permiso
-responden igual: 404. Solo se puede asignar un agente activo de la organización del ticket. Si
+responden igual: 404. Solo se puede asignar un agente activo de la organización del ticket, que no esté desactivada. Si
 un agente se desactiva o cambia de rol, sus tickets sin resolver quedan sin asignar.
 
 ### Campos
@@ -210,15 +278,7 @@ un agente se desactiva o cambia de rol, sus tickets sin resolver quedan sin asig
 Prioridad y estado se ordenan por su significado, no alfabéticamente. Los parámetros
 desconocidos o no válidos se rechazan con 422.
 
-## Reportes y exportación (`/api/v1`)
-
-| Método y ruta | Parámetros | Respuesta |
-|---|---|---|
-| `GET /exports/tickets` | `format`, `filename` y los filtros, `sort` y `dir` de la lista | Archivo |
-| `GET /reports/monthly` | `month` (`AAAA-MM`), `organization_id` | JSON |
-| `GET /reports/monthly/export` | Los anteriores, `format`, `filename` | Archivo |
-
-`format` es `csv` (por defecto), `pdf` o `zip`. La exportación no se pagina.
+## Reportes y exportación
 
 ### Contenido
 
@@ -246,12 +306,7 @@ desconocidos o no válidos se rechazan con 422.
 - No se ejecuta ningún comando del sistema.
 - No hay límite de frecuencia. Un PDF de 2000 filas tarda varios segundos en generarse.
 
-## Auditoría y notificaciones (`/api/v1`)
-
-| Método y ruta | Parámetros | Quién |
-|---|---|---|
-| `GET /audit` | `action`, `actor_id`, `organization_id`, `target_type`, `target_id`, `created_from`, `created_to`, `page`, `page_size` | Admin. global (todo) y admin. de organización (la suya) |
-| `GET /notifications` | `page`, `page_size` | Cualquier usuario, solo las suyas |
+## Auditoría y notificaciones
 
 ### Qué se audita
 
@@ -305,24 +360,6 @@ saneado y la pila quedan solo en el log. Todas las respuestas llevan `Content-Se
 `Permissions-Policy`, `Cross-Origin-Opener-Policy`, `Cross-Origin-Resource-Policy` y
 `X-Request-ID`; salvo los archivos estáticos, también `Cache-Control: no-store`. Solo `/docs` y
 `/redoc` permiten código externo (cdn.jsdelivr.net) y en línea.
-
-## Panel web
-
-| Ruta | Contenido |
-|---|---|
-| `/app/register`, `/app/login` | Registro e inicio de sesión |
-| `/app/recover`, `/app/recover/confirm` | Recuperación de contraseña |
-| `/app` | Inicio y cierre de sesión |
-| `/app/users` | Lleva a la lista propia; el admin. global elige organización |
-| `/app/organizations/{org}/users` | Lista de usuarios y formulario de invitación |
-| `/app/invitations/accept` | Aceptar una invitación |
-| `/app/tickets` | Lista de tickets con búsqueda, filtros, orden y paginación |
-| `/app/tickets/new`, `/app/tickets/{id}/edit` | Crear y editar un ticket |
-| `/app/export` | Exportar tickets y el informe mensual, con formato y nombre de archivo |
-| `/app/audit` | Registro de auditoría (administradores) |
-
-El cambio de rol, la desactivación, la gestión de organizaciones y, en los tickets, el cambio de
-estado, la asignación y el borrado se hacen por la API.
 
 ## Arquitectura
 

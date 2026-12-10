@@ -32,8 +32,12 @@ class UserRepository:
         )
 
     def list_agents(self, organization_id: int | None = None) -> list[User]:
-        """Active agents, of one organization or of all of them."""
-        statement = select(User).where(User.role == Role.AGENT, User.is_active)
+        """Active agents of active organizations: one of them or all."""
+        statement = (
+            select(User)
+            .join(User.organization)
+            .where(User.role == Role.AGENT, User.is_active, Organization.is_active)
+        )
         if organization_id is not None:
             statement = statement.where(User.organization_id == organization_id)
         return list(self._session.scalars(statement.order_by(User.name, User.id)))
