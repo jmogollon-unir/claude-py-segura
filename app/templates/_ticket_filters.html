@@ -1,0 +1,44 @@
+  <label>Buscar <input name="q" maxlength="200" value="{{ values.q }}"></label>
+  <label>Estado
+    <select name="status">
+      <option value="">Todos</option>
+      {% for key, label in status_labels.items() %}<option value="{{ key.value }}" {% if values.status == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Prioridad
+    <select name="priority">
+      <option value="">Todas</option>
+      {% for key, label in priority_labels.items() %}<option value="{{ key.value }}" {% if values.priority == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Categoría <input name="category" maxlength="50" value="{{ values.category }}"></label>
+  <label>Etiqueta <input name="tag" maxlength="30" value="{{ values.tag }}"></label>
+  {% if not is_client %}
+  <label>Agente
+    <select name="assignee_id">
+      <option value="">Todos</option>
+      {% for agent in agents %}<option value="{{ agent.id }}" {% if values.assignee_id == agent.id|string %}selected{% endif %}>{{ agent.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  {% if organizations %}
+  <label>Organización
+    <select name="organization_id">
+      <option value="">Todas</option>
+      {% for organization in organizations %}<option value="{{ organization.id }}" {% if values.organization_id == organization.id|string %}selected{% endif %}>{{ organization.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <label>Creado desde <input type="date" name="created_from" value="{{ values.created_from }}"></label>
+  <label>Creado hasta <input type="date" name="created_to" value="{{ values.created_to }}"></label>
+  <label>Ordenar por
+    <select name="sort">
+      {% for key, label in sort_labels.items() %}<option value="{{ key.value }}" {% if values.sort == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Sentido
+    <select name="dir">
+      <option value="desc" {% if values.dir != "asc" %}selected{% endif %}>Descendente</option>
+      <option value="asc" {% if values.dir == "asc" %}selected{% endif %}>Ascendente</option>
+    </select>
+  </label>

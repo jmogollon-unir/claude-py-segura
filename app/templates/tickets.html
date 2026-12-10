@@ -6,50 +6,7 @@
 <h1>Tickets</h1>
 {% if can_create %}<p><a href="/app/tickets/new">Crear ticket</a></p>{% endif %}
 <form method="get" action="/app/tickets" class="filters">
-  <label>Buscar <input name="q" maxlength="200" value="{{ values.q }}"></label>
-  <label>Estado
-    <select name="status">
-      <option value="">Todos</option>
-      {% for key, label in status_labels.items() %}<option value="{{ key.value }}" {% if values.status == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Prioridad
-    <select name="priority">
-      <option value="">Todas</option>
-      {% for key, label in priority_labels.items() %}<option value="{{ key.value }}" {% if values.priority == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Categoría <input name="category" maxlength="50" value="{{ values.category }}"></label>
-  <label>Etiqueta <input name="tag" maxlength="30" value="{{ values.tag }}"></label>
-  {% if not is_client %}
-  <label>Agente
-    <select name="assignee_id">
-      <option value="">Todos</option>
-      {% for agent in agents %}<option value="{{ agent.id }}" {% if values.assignee_id == agent.id|string %}selected{% endif %}>{{ agent.name }}</option>{% endfor %}
-    </select>
-  </label>
-  {% endif %}
-  {% if organizations %}
-  <label>Organización
-    <select name="organization_id">
-      <option value="">Todas</option>
-      {% for organization in organizations %}<option value="{{ organization.id }}" {% if values.organization_id == organization.id|string %}selected{% endif %}>{{ organization.name }}</option>{% endfor %}
-    </select>
-  </label>
-  {% endif %}
-  <label>Creado desde <input type="date" name="created_from" value="{{ values.created_from }}"></label>
-  <label>Creado hasta <input type="date" name="created_to" value="{{ values.created_to }}"></label>
-  <label>Ordenar por
-    <select name="sort">
-      {% for key, label in sort_labels.items() %}<option value="{{ key.value }}" {% if values.sort == key.value %}selected{% endif %}>{{ label }}</option>{% endfor %}
-    </select>
-  </label>
-  <label>Sentido
-    <select name="dir">
-      <option value="desc" {% if values.dir != "asc" %}selected{% endif %}>Descendente</option>
-      <option value="asc" {% if values.dir == "asc" %}selected{% endif %}>Ascendente</option>
-    </select>
-  </label>
+  {% include "_ticket_filters.html" %}
   <label>Por página
     <select name="page_size">
       {% for size in ["20", "50", "100"] %}<option {% if values.page_size == size %}selected{% endif %}>{{ size }}</option>{% endfor %}
@@ -58,7 +15,7 @@
   <button type="submit">Filtrar</button>
   <a href="/app/tickets">Quitar filtros</a>
 </form>
-<p>{{ total }} {{ "ticket" if total == 1 else "tickets" }}</p>
+<p>{{ total }} {{ "ticket" if total == 1 else "tickets" }} · <a href="/app/export?{{ values | urlencode }}">Exportar estos resultados</a></p>
 <div class="table">
   <table>
     <thead><tr><th>N.º</th><th>Título</th><th>Estado</th><th>Prioridad</th><th>Categoría</th><th>Etiquetas</th><th>Creador</th><th>Agente</th><th>Creado (UTC)</th></tr></thead>

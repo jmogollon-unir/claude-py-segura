@@ -37,6 +37,12 @@ class InvalidData(ServiceError):
         self.message = message
 
 
+class ExportTooLarge(ServiceError):
+    def __init__(self, message: str) -> None:
+        super().__init__()
+        self.message = message
+
+
 class InvalidInvitation(ServiceError):
     message = "La invitación no es válida o ha caducado."
 

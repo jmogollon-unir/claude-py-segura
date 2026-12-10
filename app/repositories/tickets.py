@@ -6,7 +6,7 @@ from sqlalchemy import ColumnElement, case, false, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.models import Role, Ticket, TicketPriority, TicketStatus, TicketTag, User
-from app.schemas.tickets import SortField, TicketQuery
+from app.schemas.tickets import SortField, TicketFilters, TicketQuery
 
 
 def _ranked(column, enum_type) -> ColumnElement:
@@ -41,7 +41,7 @@ def _visible_to(actor: User) -> list[ColumnElement[bool]]:
     return conditions
 
 
-def _matching(query: TicketQuery) -> list[ColumnElement[bool]]:
+def _matching(query: TicketFilters) -> list[ColumnElement[bool]]:
     conditions: list[ColumnElement[bool]] = []
     if query.q:
         term = query.q.casefold()
@@ -69,6 +69,13 @@ def _matching(query: TicketQuery) -> list[ColumnElement[bool]]:
     return conditions
 
 
+def _ordering(query: TicketFilters) -> tuple[ColumnElement, ColumnElement]:
+    column = _SORT_COLUMNS[query.sort]
+    if query.dir == "asc":
+        return column.asc(), Ticket.id.asc()
+    return column.desc(), Ticket.id.desc()
+
+
 class TicketRepository:
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -86,21 +93,47 @@ class TicketRepository:
         )
 
     def search(self, actor: User, query: TicketQuery) -> tuple[list[Ticket], int]:
-        conditions = [*_visible_to(actor), *_matching(query)]
-        total = self._session.scalar(
-            select(func.count()).select_from(Ticket).where(*conditions)
+        total = self.count_matching(actor, query)
+        offset = (query.page - 1) * query.page_size
+        return self.select_matching(actor, query, query.page_size, offset), total
+
+    def count_matching(self, actor: User, query: TicketFilters) -> int:
+        return self._session.scalar(
+            select(func.count())
+            .select_from(Ticket)
+            .where(*_visible_to(actor), *_matching(query))
         )
-        column = _SORT_COLUMNS[query.sort]
-        ordering = column.asc() if query.dir == "asc" else column.desc()
-        tiebreak = Ticket.id.asc() if query.dir == "asc" else Ticket.id.desc()
-        items = self._session.scalars(
+
+    def select_matching(
+        self, actor: User, query: TicketFilters, limit: int, offset: int = 0
+    ) -> list[Ticket]:
+        statement = (
             select(Ticket)
-            .where(*conditions)
-            .order_by(ordering, tiebreak)
-            .offset((query.page - 1) * query.page_size)
-            .limit(query.page_size)
+            .where(*_visible_to(actor), *_matching(query))
+            .order_by(*_ordering(query))
+            .offset(offset)
+            .limit(limit)
         )
-        return list(items), total
+        return list(self._session.scalars(statement))
+
+    def count_per_assignee(
+        self,
+        actor: User,
+        date_column,
+        start: datetime,
+        end: datetime,
+        organization_id: int | None,
+    ) -> dict[tuple[int, int | None], int]:
+        """Visible tickets whose date falls in [start, end), per organization and agent."""
+        conditions = [*_visible_to(actor), date_column >= start, date_column < end]
+        if organization_id is not None:
+            conditions.append(Ticket.organization_id == organization_id)
+        rows = self._session.execute(
+            select(Ticket.organization_id, Ticket.assignee_id, func.count())
+            .where(*conditions)
+            .group_by(Ticket.organization_id, Ticket.assignee_id)
+        )
+        return {(organization, assignee): total for organization, assignee, total in rows}
 
     def count_by_status(self, actor: User) -> dict[TicketStatus, int]:
         rows = self._session.execute(

@@ -53,6 +53,7 @@ class Ticket(Base):
     assignee_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), index=True)
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
+    closed_at: Mapped[datetime | None]
 
     tags: Mapped[list[TicketTag]] = relationship(
         cascade="all, delete-orphan", lazy="selectin"
@@ -61,6 +62,14 @@ class Ticket(Base):
     @property
     def tag_names(self) -> list[str]:
         return sorted(tag.name for tag in self.tags)
+
+    def move_to(self, status: TicketStatus, now: datetime) -> None:
+        """Keeps closed_at in step: set on closing, cleared on reopening."""
+        if status is not TicketStatus.CLOSED:
+            self.closed_at = None
+        elif self.status is not TicketStatus.CLOSED:
+            self.closed_at = now
+        self.status = status
 
     def replace_tags(self, names: list[str]) -> None:
         # Kept rows are reused: re-inserting them would break the unique constraint.

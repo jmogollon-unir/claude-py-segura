@@ -8,7 +8,8 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import ValidationError
 
-from app.models import Role, TokenKind
+from app.labels import ROLE_LABELS
+from app.models import TokenKind
 from app.security import csrf
 from app.services.auth import AuthContext, AuthService
 from app.services.errors import (
@@ -36,12 +37,6 @@ NOTICES = {
     "invitation-accepted": "Invitación aceptada. Ya puedes iniciar sesión.",
     "ticket-created": "Ticket creado.",
     "ticket-saved": "Cambios guardados.",
-}
-ROLE_LABELS = {
-    Role.GLOBAL_ADMIN: "Administrador global",
-    Role.ORG_ADMIN: "Administrador de organización",
-    Role.AGENT: "Agente de soporte",
-    Role.CLIENT: "Cliente",
 }
 FIELD_ERRORS = {
     "email": "Introduce un correo válido.",

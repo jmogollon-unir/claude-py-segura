@@ -1,0 +1,42 @@
+{% extends "base.html" %}
+{% block title %}Exportar{% endblock %}
+{% block main_class %}wide{% endblock %}
+{% block content %}
+<p><a href="/app">Inicio</a></p>
+<h1>Exportar</h1>
+{% set formats = [("csv", "CSV"), ("pdf", "PDF"), ("zip", "ZIP (CSV y PDF)")] %}
+
+<h2>Tickets</h2>
+<form method="post" action="/app/export/tickets" class="filters">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Formato
+    <select name="format">
+      {% for value, label in formats %}<option value="{{ value }}" {% if values.format == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Nombre del archivo <input name="filename" maxlength="64" pattern="[A-Za-z0-9_\-]+" placeholder="opcional" value="{{ values.filename }}"></label>
+  {% include "_ticket_filters.html" %}
+  <button type="submit">Descargar tickets</button>
+</form>
+
+<h2>Informe mensual por agente</h2>
+<form method="post" action="/app/export/monthly" class="filters">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+  <label>Mes <input type="month" name="month" required value="{{ values.month }}"></label>
+  <label>Formato
+    <select name="format">
+      {% for value, label in formats %}<option value="{{ value }}" {% if values.format == value %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+  </label>
+  <label>Nombre del archivo <input name="filename" maxlength="64" pattern="[A-Za-z0-9_\-]+" placeholder="opcional" value="{{ values.filename }}"></label>
+  {% if organizations %}
+  <label>Organización
+    <select name="organization_id">
+      <option value="">Todas</option>
+      {% for organization in organizations %}<option value="{{ organization.id }}">{{ organization.name }}</option>{% endfor %}
+    </select>
+  </label>
+  {% endif %}
+  <button type="submit">Descargar informe</button>
+</form>
+{% endblock %}

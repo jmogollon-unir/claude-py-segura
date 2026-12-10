@@ -9,6 +9,7 @@ Plataforma de gestión de incidencias de soporte técnico para varias organizaci
 | 1. Autenticación y sesiones | Implementado |
 | 2. Organizaciones, usuarios y roles | Implementado |
 | 3. Gestión de tickets | Implementado |
+| 4. Reportes y exportación | Implementado |
 
 ## Puesta en marcha
 
@@ -79,6 +80,8 @@ puede iniciar sesión con ellas.
 | `PUBLIC_BASE_URL` | `https://localhost:8000` | Dirección pública con la que se construyen los enlaces de invitación. |
 | `INVITATION_TTL_HOURS` | 72 | Caducidad de la invitación. |
 | `INVITATIONS_MAX_PER_USER` | 30 | Invitaciones enviadas por persona en cada ventana. |
+| `EXPORT_MAX_ROWS` | 2000 | Filas máximas de una exportación o informe (tope: 20 000). |
+| `EXPORT_MAX_BYTES` | 10485760 | Tamaño máximo de cada archivo generado. |
 
 ## API de autenticación (`/api/v1/auth`)
 
@@ -205,6 +208,42 @@ un agente se desactiva o cambia de rol, sus tickets sin resolver quedan sin asig
 Prioridad y estado se ordenan por su significado, no alfabéticamente. Los parámetros
 desconocidos o no válidos se rechazan con 422.
 
+## Reportes y exportación (`/api/v1`)
+
+| Método y ruta | Parámetros | Respuesta |
+|---|---|---|
+| `GET /exports/tickets` | `format`, `filename` y los filtros, `sort` y `dir` de la lista | Archivo |
+| `GET /reports/monthly` | `month` (`AAAA-MM`), `organization_id` | JSON |
+| `GET /reports/monthly/export` | Los anteriores, `format`, `filename` | Archivo |
+
+`format` es `csv` (por defecto), `pdf` o `zip`. La exportación no se pagina.
+
+### Contenido
+
+- **CSV de tickets:** todos los campos, con cabeceras en español, en UTF-8 y separado por comas.
+  En un Excel configurado en español conviene abrirlo con *Datos → Desde texto/CSV*.
+- **PDF de tickets:** número, título, estado, prioridad y fecha de creación.
+- **ZIP:** `<nombre>.csv` y `<nombre>.pdf`.
+- **Informe mensual:** por organización y agente, cuántos tickets **creados** en el mes y cuántos
+  **cerrados** en el mes. Los meses son UTC. Cuenta solo el estado `closed`, no `resolved`, y se
+  atribuye al agente asignado actualmente. Reabrir un ticket borra su fecha de cierre, por lo
+  que cambia el informe del mes en que se cerró.
+
+### Visibilidad y límites
+
+- Se aplica la misma visibilidad que en la lista. Un cliente solo obtiene cifras de sus tickets
+  y de los agentes que los atienden.
+- `filename` admite de 1 a 64 letras ASCII, números, `-` y `_`. La extensión la pone el servidor.
+  Sin él, el nombre es `tickets-AAAAMMDD` o `informe-AAAA-MM`.
+- Si se supera el límite de filas o de tamaño, la petición se rechaza con 422; nunca se entrega
+  un archivo recortado.
+- En el CSV, las celdas que empiezan por `=`, `+`, `-`, `@`, tabulador o salto de línea (también
+  tras espacios o en sus variantes de ancho completo) llevan delante un apóstrofo, igual que las
+  que aparecen tras un `;`. Los saltos de línea y tabuladores se sustituyen por un espacio.
+- El PDF usa las fuentes integradas: los caracteres fuera de Windows-1252 se muestran como `?`.
+- No se ejecuta ningún comando del sistema.
+- No hay límite de frecuencia. Un PDF de 2000 filas tarda varios segundos en generarse.
+
 ## Panel web
 
 | Ruta | Contenido |
@@ -217,6 +256,7 @@ desconocidos o no válidos se rechazan con 422.
 | `/app/invitations/accept` | Aceptar una invitación |
 | `/app/tickets` | Lista de tickets con búsqueda, filtros, orden y paginación |
 | `/app/tickets/new`, `/app/tickets/{id}/edit` | Crear y editar un ticket |
+| `/app/export` | Exportar tickets y el informe mensual, con formato y nombre de archivo |
 
 El cambio de rol, la desactivación, la gestión de organizaciones y, en los tickets, el cambio de
 estado, la asignación y el borrado se hacen por la API.
@@ -227,6 +267,7 @@ estado, la asignación y el borrado se hacen por la API.
 app/
   routers/       HTTP: API REST y panel (deps.py compone las dependencias)
   services/      Casos de uso, errores de dominio y envío de correo
+  exports/       Generación de CSV, PDF y ZIP
   repositories/  Consultas SQLAlchemy
   models/        Modelos ORM
   schemas/       Esquemas Pydantic

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.models import TokenKind
 from app.services.auth import AuthContext, AuthService
 from app.services.errors import NotAuthenticated
+from app.services.exports import ExportService
 from app.services.invitations import InvitationService
 from app.services.organizations import OrganizationService
 from app.services.tickets import TicketService
@@ -55,6 +56,13 @@ def get_ticket_service(
     return TicketService(session, request.app.state.clock)
 
 
+def get_export_service(
+    request: Request, session: Annotated[Session, Depends(get_session)]
+) -> ExportService:
+    state = request.app.state
+    return ExportService(session, state.settings, state.clock)
+
+
 def get_client_ip(request: Request) -> str:
     """Peer address. X-Forwarded-For is not trusted here; see the README for proxies."""
     return request.client.host if request.client else "unknown"
@@ -65,6 +73,7 @@ OrganizationServiceDep = Annotated[OrganizationService, Depends(get_organization
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
 InvitationServiceDep = Annotated[InvitationService, Depends(get_invitation_service)]
 TicketServiceDep = Annotated[TicketService, Depends(get_ticket_service)]
+ExportServiceDep = Annotated[ExportService, Depends(get_export_service)]
 # Bounded to SQLite's integer range, so absurd ids are rejected instead of overflowing.
 ObjectId = Annotated[int, Path(ge=1, le=2**63 - 1)]
 ClientIp = Annotated[str, Depends(get_client_ip)]

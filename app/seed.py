@@ -1,4 +1,4 @@
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path
 
 from pydantic import AwareDatetime, BaseModel, ConfigDict, TypeAdapter, model_validator
@@ -45,6 +45,13 @@ class TicketFixture(TicketContent):
     assignee: Email | None = None
     status: TicketStatus
     created_at: AwareDatetime
+    closed_at: AwareDatetime | None = None
+
+    @model_validator(mode="after")
+    def _closing_date_matches_status(self) -> "TicketFixture":
+        if (self.status is TicketStatus.CLOSED) != (self.closed_at is not None):
+            raise ValueError("closed tickets, and only them, need closed_at")
+        return self
 
 
 def _read(path: Path, item_type: type[BaseModel]):
@@ -100,6 +107,10 @@ def load_fixtures(
     session.commit()
 
 
+def _naive_utc(value: datetime) -> datetime:
+    return value.astimezone(UTC).replace(tzinfo=None)
+
+
 def _load_tickets(
     session: Session, path: Path, organizations: dict[str, int], accounts: dict[str, User]
 ) -> None:
@@ -114,7 +125,8 @@ def _load_tickets(
             assignee.organization_id != organization_id or assignee.role is not Role.AGENT
         ):
             raise ValueError(f"ticket {item.title!r}: assignee is not one of its agents")
-        created_at = item.created_at.astimezone(UTC).replace(tzinfo=None)
+        created_at = _naive_utc(item.created_at)
+        closed_at = _naive_utc(item.closed_at) if item.closed_at else None
         ticket = Ticket(
             organization_id=organization_id,
             title=item.title,
@@ -125,7 +137,8 @@ def _load_tickets(
             creator_id=creator.id,
             assignee_id=assignee.id if assignee else None,
             created_at=created_at,
-            updated_at=created_at,
+            updated_at=closed_at or created_at,
+            closed_at=closed_at,
         )
         ticket.replace_tags(item.tags)
         tickets.add(ticket)

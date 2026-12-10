@@ -33,6 +33,9 @@ class Settings(BaseModel):
     invitation_ttl_hours: int = Field(default=72, ge=1, le=168)
     invitations_max_per_user: int = Field(default=30, ge=1)
 
+    export_max_rows: int = Field(default=2000, ge=1, le=20_000)
+    export_max_bytes: int = Field(default=10 * 1024 * 1024, ge=1024, le=50 * 1024 * 1024)
+
     @field_validator("secret_key")
     @classmethod
     def _secret_key_is_long_enough(cls, value: SecretStr) -> SecretStr:

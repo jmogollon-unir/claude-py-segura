@@ -122,7 +122,7 @@ class SortField(StrEnum):
     UPDATED_AT = "updated_at"
 
 
-class TicketQuery(RequestModel):
+class TicketFilters(RequestModel):
     q: Annotated[str, StringConstraints(strip_whitespace=True, max_length=200)] | None = None
     status: TicketStatus | None = None
     priority: TicketPriority | None = None
@@ -134,14 +134,17 @@ class TicketQuery(RequestModel):
     created_to: date | None = None
     sort: SortField = SortField.CREATED_AT
     dir: Literal["asc", "desc"] = "desc"
-    page: Annotated[int, Field(ge=1, le=1_000_000)] = 1
-    page_size: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = 20
 
     @model_validator(mode="after")
-    def _dates_in_order(self) -> "TicketQuery":
+    def _dates_in_order(self) -> "TicketFilters":
         if self.created_from and self.created_to and self.created_from > self.created_to:
             raise ValueError("created_from cannot be after created_to")
         return self
+
+
+class TicketQuery(TicketFilters):
+    page: Annotated[int, Field(ge=1, le=1_000_000)] = 1
+    page_size: Annotated[int, Field(ge=1, le=MAX_PAGE_SIZE)] = 20
 
 
 class TicketResponse(BaseModel):

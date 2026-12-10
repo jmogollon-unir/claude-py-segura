@@ -4,7 +4,8 @@ from urllib.parse import urlencode
 from fastapi import APIRouter, Request, status
 from pydantic import ValidationError
 
-from app.models import Role, TicketPriority, TicketStatus
+from app.labels import PRIORITY_LABELS, STATUS_LABELS
+from app.models import Role
 from app.routers.deps import AuthServiceDep, ObjectId, TicketServiceDep
 from app.routers.web.common import (
     NOTICES,
@@ -22,19 +23,6 @@ from app.services.tickets import TicketService
 
 router = APIRouter(prefix="/app/tickets", include_in_schema=False)
 
-PRIORITY_LABELS = {
-    TicketPriority.LOW: "Baja",
-    TicketPriority.MEDIUM: "Media",
-    TicketPriority.HIGH: "Alta",
-    TicketPriority.URGENT: "Urgente",
-}
-STATUS_LABELS = {
-    TicketStatus.OPEN: "Abierto",
-    TicketStatus.IN_PROGRESS: "En progreso",
-    TicketStatus.ON_HOLD: "En espera",
-    TicketStatus.RESOLVED: "Resuelto",
-    TicketStatus.CLOSED: "Cerrado",
-}
 SORT_LABELS = {
     SortField.CREATED_AT: "Fecha de creación",
     SortField.UPDATED_AT: "Última actualización",

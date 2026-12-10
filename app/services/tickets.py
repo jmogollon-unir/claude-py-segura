@@ -80,8 +80,9 @@ class TicketService:
     def change_status(self, actor_id: int, ticket_id: int, status: TicketStatus) -> Ticket:
         with transaction(self._session):
             ticket = self._ticket_for(actor_id, ticket_id, CHANGE_STATUS)
-            ticket.status = status
-            ticket.updated_at = self._clock()
+            now = self._clock()
+            ticket.move_to(status, now)
+            ticket.updated_at = now
         return ticket
 
     def assign(self, actor_id: int, ticket_id: int, assignee_id: int | None) -> Ticket:
